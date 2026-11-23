@@ -1,6 +1,6 @@
 # Bản đồ tài liệu EventHub
 
-Hai lớp tài liệu phục vụ hai cách đọc: AI chọn vài file liên quan để thực hiện task; người học đi theo giáo trình và mở source tại từng bước. Các tài liệu dưới đây viết theo working tree 09/10/2026, không chỉ theo HEAD.
+Tài liệu giúp người đọc tìm hiểu nghiệp vụ, kiến trúc, API và lần theo source của EventHub. Bắt đầu từ README gốc để xem tổng quan hiện tại; các biên bản và giáo trình bên dưới có ngày khảo sát riêng, cần đối chiếu với source khi dùng cho phiên bản mới.
 
 ## Định hướng dự án
 
@@ -20,10 +20,9 @@ Hai lớp tài liệu phục vụ hai cách đọc: AI chọn vài file liên qu
 | Chạy và vận hành | [Local](development/local-setup.md), [lệnh/test](development/commands-and-testing.md), [deployment](development/deployment-and-operations.md) |
 | Cần phát triển gì tiếp | [Hiện trạng](roadmap/current-state-and-gaps.md), [các phase đề xuất](roadmap/development-phases.md) |
 
-## Học và làm việc với AI
+## Học qua source và các quyết định thiết kế
 
 - [Giáo trình](learning/README.md), [lộ trình](learning/learning-path.md), [checklist từng module](learning/modules/README.md).
-- [Routing cho AI](ai/documentation-routing.md), [handoff](ai/handoff.md).
 - [Cách sửa và render hình](assets/diagrams/README.md).
 - ADR mới: [ADR-003: tồn kho trong working tree](decisions/ADR-003-current-inventory-semantics.md), [ADR-004: kiến trúc hiện tại](decisions/ADR-004-layered-backend.md).
 
@@ -31,4 +30,4 @@ Hai lớp tài liệu phục vụ hai cách đọc: AI chọn vài file liên qu
 
 **ĐÃ XÁC MINH** là bằng chứng source/config/test cụ thể; không đồng nghĩa đã chạy production. **SUY LUẬN** là phân tích từ code cần kiểm chứng thêm. **KHOẢNG THIẾU** là chưa có implementation hoặc chưa đủ bằng chứng. **ĐỀ XUẤT** là thay đổi tương lai chưa được quyết định.
 
-Tài liệu lịch sử được giữ nguyên ở `EVENTHUB_PROJECT_MASTER_DOC.md`, `GIT_WORKFLOW_GUIDE.md`, `FRONTEND_UI_SPEC.md` và ADR-001/002. Danh mục chi tiết các trang giao diện frontend nằm tại [FRONTEND_PAGE_CATALOG.md](FRONTEND_PAGE_CATALOG.md). Master doc yêu cầu đọc toàn bộ tài liệu và mô tả phase Kafka; quy tắc điều hướng mới nằm ở AGENTS/routing, còn trạng thái đã implement phải xác minh bằng source. Xem [bảng mâu thuẫn](roadmap/current-state-and-gaps.md).
+Tài liệu lịch sử được giữ ở `EVENTHUB_PROJECT_MASTER_DOC.md`, `GIT_WORKFLOW_GUIDE.md`, `FRONTEND_UI_SPEC.md` và ADR-001/002. Danh mục chi tiết các trang giao diện frontend nằm tại [FRONTEND_PAGE_CATALOG.md](FRONTEND_PAGE_CATALOG.md). Các mục tiêu trong master doc, bao gồm phase Kafka, không đồng nghĩa đã được triển khai. Xem [bảng mâu thuẫn tại thời điểm khảo sát](roadmap/current-state-and-gaps.md).

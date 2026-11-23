@@ -28,3 +28,19 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.swp
+
+# Local coding assistants (keep product features and engineering docs tracked)
+.agents/
+.codex/
+.gemini/
+.claude/
+.cursor/
+.aider*
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+/docs/ai/
+
+# Local review exports
+/tmp/
+/output/

@@ -30,7 +30,7 @@ Không khởi động server chính/Compose; không truy cập PostgreSQL hoặc
 
 **Cập nhật:** [README gốc](../../README.md), trước đó rỗng.
 
-**Tạo hướng dẫn/điều hướng:** [AGENTS](../../AGENTS.md), [docs index](../README.md), [routing](../ai/documentation-routing.md), [handoff](../ai/handoff.md).
+**Tạo hướng dẫn/điều hướng:** [docs index](../README.md). Các file điều phối công cụ và bàn giao local của đợt khảo sát được giữ ngoài bản phân phối Git; danh sách này ghi nhận công việc lịch sử.
 
 **Project:** [overview](project-overview.md), [scope/use cases](scope-and-use-cases.md), [glossary](glossary.md), [survey](survey.md), biên bản này.
 
