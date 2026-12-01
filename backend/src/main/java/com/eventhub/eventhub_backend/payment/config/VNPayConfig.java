@@ -14,10 +14,10 @@ import java.util.*;
 @Getter
 public class VNPayConfig {
 
-    @Value("${vnpay.tmn-code:2QXUI4J4}")
+    @Value("${vnpay.tmn-code}")
     private String vnpTmnCode;
 
-    @Value("${vnpay.hash-secret:RAOCTRECEAXYZGTRJAHHAHNZGSGKTZXQ}")
+    @Value("${vnpay.hash-secret}")
     private String vnpHashSecret;
 
     @Value("${vnpay.url:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}")

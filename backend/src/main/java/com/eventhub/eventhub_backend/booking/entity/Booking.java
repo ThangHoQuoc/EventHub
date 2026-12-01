@@ -9,6 +9,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 @Getter
@@ -31,6 +32,13 @@ public class Booking extends BaseEntity {
 
     @Column(nullable = false)
     BigDecimal totalAmount;
+
+    /**
+     * Mốc hết hạn giữ chỗ duy nhất: scheduler hết hạn đơn và vnp_ExpireDate của link thanh toán
+     * đều dùng giá trị này, nên link không thể sống lâu hơn chỗ được giữ.
+     */
+    @Column(name = "hold_expires_at", nullable = false)
+    Instant holdExpiresAt;
 
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     List<BookingItem> items;

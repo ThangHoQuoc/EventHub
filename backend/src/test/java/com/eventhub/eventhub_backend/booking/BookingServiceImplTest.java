@@ -44,13 +44,19 @@ class BookingServiceImplTest {
     private final TicketTypeRepository ticketTypeRepository = mock(TicketTypeRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
+    private final com.eventhub.eventhub_backend.ticketing.service.TicketService ticketService =
+            mock(com.eventhub.eventhub_backend.ticketing.service.TicketService.class);
+    private final com.eventhub.eventhub_backend.notification.service.EmailService emailService =
+            mock(com.eventhub.eventhub_backend.notification.service.EmailService.class);
 
     private final BookingServiceImpl bookingService = new BookingServiceImpl(
             bookingRepository,
             ticketTypeRepository,
             userRepository,
             currentUserService,
-            mock(org.springframework.context.ApplicationEventPublisher.class)
+            mock(org.springframework.context.ApplicationEventPublisher.class),
+            ticketService,
+            emailService
     );
 
     @Test
@@ -87,6 +93,36 @@ class BookingServiceImplTest {
         assertThat(response.getItems().getFirst().getSubtotal()).isEqualByComparingTo(BigDecimal.valueOf(1000000));
         verify(ticketTypeRepository).reserveAvailableQuantity("ticket-type-1", 2);
         verify(bookingRepository).save(any(Booking.class));
+        verify(ticketService, never()).issueTicketsForBooking(any());
+    }
+
+    @Test
+    void createBooking_shouldConfirmFreeBookingImmediatelyAndIssueTickets() {
+        User customer = createCustomer("customer-1");
+        TicketType free = createTicketType("ticket-type-free", createEvent(EventStatus.PUBLISHED));
+        free.setPrice(BigDecimal.ZERO);
+        CreateBookingRequest request = CreateBookingRequest.builder()
+                .items(List.of(BookingItemRequest.builder().ticketTypeId("ticket-type-free").quantity(2).build()))
+                .build();
+
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
+        when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
+        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(ticketTypeRepository.findById("ticket-type-free")).thenReturn(Optional.of(free));
+        when(ticketTypeRepository.reserveAvailableQuantity("ticket-type-free", 2)).thenReturn(1);
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> {
+            Booking booking = invocation.getArgument(0);
+            booking.setId("booking-free");
+            return booking;
+        });
+
+        BookingResponse response = bookingService.createBooking(request);
+
+        assertThat(response.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(response.getTotalAmount()).isEqualByComparingTo(BigDecimal.ZERO);
+        verify(ticketTypeRepository).reserveAvailableQuantity("ticket-type-free", 2);
+        verify(ticketService).issueTicketsForBooking(any(Booking.class));
+        verify(emailService).sendTicketConfirmationEmail(any(Booking.class), any());
     }
 
     @Test
@@ -287,7 +323,7 @@ class BookingServiceImplTest {
         TicketType ticketType = booking.getItems().getFirst().getTicketType();
         ticketType.setSoldQuantity(27);
 
-        when(bookingRepository.findByStatusAndCreatedAtBefore(BookingStatus.PENDING_PAYMENT, expiresBefore))
+        when(bookingRepository.findByStatusAndHoldExpiresAtBefore(BookingStatus.PENDING_PAYMENT, expiresBefore))
                 .thenReturn(List.of(booking));
         when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(ticketType));
 

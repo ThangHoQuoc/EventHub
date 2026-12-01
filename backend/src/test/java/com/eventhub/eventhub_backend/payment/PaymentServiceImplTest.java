@@ -49,17 +49,16 @@ class PaymentServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(vnpayConfig, "vnpTmnCode", "2QXUI4J4");
-        ReflectionTestUtils.setField(vnpayConfig, "vnpHashSecret", "RAOCTRECEAXYZGTRJAHHAHNZGSGKTZXQ");
+        ReflectionTestUtils.setField(vnpayConfig, "vnpTmnCode", "TESTTMN1");
+        ReflectionTestUtils.setField(vnpayConfig, "vnpHashSecret", "TEST_ONLY_VNPAY_HASH_SECRET_0000");
         ReflectionTestUtils.setField(vnpayConfig, "vnpPayUrl", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
         ReflectionTestUtils.setField(vnpayConfig, "vnpReturnUrl", "http://localhost:5173/payment/result");
 
+        // Luồng VNPay đã chuyển sang VnpayPaymentServiceImpl; test ở VnpayPaymentFlowTest (PostgreSQL thật).
         paymentService = new PaymentServiceImpl(
                 bookingRepository,
                 paymentRepository,
                 ticketService,
-                vnpayConfig,
-                currentUserService,
                 emailService
         );
     }
@@ -112,103 +111,6 @@ class PaymentServiceImplTest {
         verify(bookingRepository, never()).save(booking);
         verify(paymentRepository, never()).save(any(Payment.class));
         verify(ticketService, never()).issueTicketsForBooking(any(Booking.class));
-    }
-
-    @Test
-    void createPaymentUrl_shouldGenerateValidVNPayUrl() {
-        TicketType vip = createTicketType("ticket-type-1", 100, 25);
-        Booking booking = createBooking("booking-1", BookingStatus.PENDING_PAYMENT, vip, 2);
-        CreatePaymentUrlRequest request = CreatePaymentUrlRequest.builder()
-                .bookingId("booking-1")
-                .bankCode("VNBANK")
-                .build();
-
-        when(bookingRepository.findById("booking-1")).thenReturn(Optional.of(booking));
-        when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
-
-        PaymentUrlResponse response = paymentService.createPaymentUrl(request, "192.168.1.1");
-
-        assertThat(response).isNotNull();
-        assertThat(response.getBookingId()).isEqualTo("booking-1");
-        assertThat(response.getProvider()).isEqualTo("VNPAY");
-        assertThat(response.getPaymentUrl()).contains("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
-        assertThat(response.getPaymentUrl()).contains("vnp_Amount=100000000"); // 1,000,000 * 100
-        assertThat(response.getPaymentUrl()).contains("vnp_SecureHash=");
-    }
-
-    @Test
-    void processVNPayCallback_shouldConfirmWhenChecksumAndResponseCode00() {
-        TicketType vip = createTicketType("ticket-type-1", 100, 25);
-        Booking booking = createBooking("booking-1", BookingStatus.PENDING_PAYMENT, vip, 2);
-
-        Map<String, String> params = new HashMap<>();
-        params.put("vnp_Amount", "100000000");
-        params.put("vnp_BankCode", "NCB");
-        params.put("vnp_ResponseCode", "00");
-        params.put("vnp_TxnRef", "booking-1");
-        params.put("vnp_TransactionNo", "14000123");
-
-        String secureHash = vnpayConfig.hashAllFields(params);
-        params.put("vnp_SecureHash", secureHash);
-
-        when(bookingRepository.findByIdForUpdate("booking-1")).thenReturn(Optional.of(booking));
-        when(paymentRepository.findByProviderAndProviderTransactionId("VNPAY", "14000123"))
-                .thenReturn(Optional.empty());
-        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
-            Payment p = inv.getArgument(0);
-            p.setId("pay-vnp-1");
-            return p;
-        });
-
-        PaymentResponse response = paymentService.processVNPayCallback(params);
-
-        assertThat(response).isNotNull();
-        assertThat(response.getBookingId()).isEqualTo("booking-1");
-        assertThat(response.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
-        verify(ticketService).issueTicketsForBooking(booking);
-    }
-
-    @Test
-    void processVNPayCallback_shouldRejectWhenChecksumInvalid() {
-        Map<String, String> params = new HashMap<>();
-        params.put("vnp_Amount", "100000000");
-        params.put("vnp_ResponseCode", "00");
-        params.put("vnp_TxnRef", "booking-1");
-        params.put("vnp_SecureHash", "invalid-hash-data");
-
-        assertThatThrownBy(() -> paymentService.processVNPayCallback(params))
-                .isInstanceOf(AppException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
-    }
-
-    @Test
-    void processVNPayIPN_shouldReturn00SuccessWhenValid() {
-        TicketType vip = createTicketType("ticket-type-1", 100, 25);
-        Booking booking = createBooking("booking-1", BookingStatus.PENDING_PAYMENT, vip, 2);
-
-        Map<String, String> params = new HashMap<>();
-        params.put("vnp_Amount", "100000000");
-        params.put("vnp_ResponseCode", "00");
-        params.put("vnp_TxnRef", "booking-1");
-        params.put("vnp_TransactionNo", "14000123");
-
-        String secureHash = vnpayConfig.hashAllFields(params);
-        params.put("vnp_SecureHash", secureHash);
-
-        when(bookingRepository.findById("booking-1")).thenReturn(Optional.of(booking));
-        when(bookingRepository.findByIdForUpdate("booking-1")).thenReturn(Optional.of(booking));
-        when(paymentRepository.findByProviderAndProviderTransactionId("VNPAY", "14000123"))
-                .thenReturn(Optional.empty());
-        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        Map<String, String> ipnResult = paymentService.processVNPayIPN(params);
-
-        assertThat(ipnResult.get("RspCode")).isEqualTo("00");
-        assertThat(ipnResult.get("Message")).isEqualTo("Confirm Success");
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
     }
 
     private ConfirmPaymentRequest createRequest(String bookingId, String provider, String providerTransactionId) {

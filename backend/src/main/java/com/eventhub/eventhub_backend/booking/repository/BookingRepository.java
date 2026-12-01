@@ -26,9 +26,9 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
     Optional<Booking> findByIdForUpdate(@Param("id") String id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select b from Booking b where b.status = :status and b.createdAt < :createdAt order by b.id")
-    List<Booking> findByStatusAndCreatedAtBefore(@Param("status") BookingStatus status,
-                                                @Param("createdAt") Instant createdAt);
+    @Query("select b from Booking b where b.status = :status and b.holdExpiresAt < :now order by b.id")
+    List<Booking> findByStatusAndHoldExpiresAtBefore(@Param("status") BookingStatus status,
+                                                     @Param("now") Instant now);
 
     @Query("SELECT COALESCE(SUM(b.totalAmount), 0) FROM Booking b WHERE b.status = :status")
     BigDecimal sumTotalAmountByStatus(@Param("status") BookingStatus status);

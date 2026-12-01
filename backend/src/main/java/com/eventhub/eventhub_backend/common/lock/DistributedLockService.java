@@ -1,23 +1,35 @@
 package com.eventhub.eventhub_backend.common.lock;
 
+import java.time.Duration;
 import java.util.concurrent.Callable;
 
+/**
+ * Khóa loại trừ theo key.
+ *
+ * <p>Hai bản cài đặt, chọn bằng {@code eventhub.redis.enabled}:
+ * <ul>
+ *   <li>{@link RedissonDistributedLockService}: khóa trên Redis, có hiệu lực giữa nhiều instance backend.</li>
+ *   <li>{@link InMemoryDistributedLockService}: khóa trong JVM, chỉ đúng khi chạy 1 instance (local, test).</li>
+ * </ul>
+ *
+ * <p>Đây không phải lớp chống bán vượt. Nguồn sự thật chống oversell là khóa hàng PostgreSQL
+ * ({@code PESSIMISTIC_WRITE}) và ràng buộc CHECK trong DB. Khóa này dùng để tránh chạy trùng
+ * scheduler khi có nhiều instance.
+ */
 public interface DistributedLockService {
 
     /**
-     * Thực thi một tác vụ có bảo vệ bởi Distributed Lock.
+     * Chờ tối đa {@code waitTime} giây để lấy khóa rồi chạy task. Không lấy được thì ném AppException.
      *
-     * @param lockKey  Khóa phân tán định danh tài nguyên (ví dụ: lock:ticket-type:{id})
-     * @param waitTime Thời gian chờ nhận khóa tối đa (giây)
-     * @param leaseTime Thời gian tự động giải phóng khóa (giây)
-     * @param task     Hành động cần thực thi trong vùng tranh chấp
-     * @param <T>      Kiểu dữ liệu trả về
-     * @return Kết quả từ task
+     * @param leaseTime số giây khóa tự hết hạn nếu instance giữ khóa chết giữa chừng (bản in-memory bỏ qua)
      */
     <T> T executeWithLock(String lockKey, long waitTime, long leaseTime, Callable<T> task);
 
-    /**
-     * Thực thi một tác vụ Runnable không có giá trị trả về.
-     */
     void executeWithLock(String lockKey, long waitTime, long leaseTime, Runnable task);
+
+    /**
+     * Thử lấy khóa ngay, không chờ. Lấy được thì chạy task và trả về true; khóa đang bị giữ thì bỏ qua, trả về false.
+     * Dùng cho scheduler: mỗi lượt chỉ một instance chạy.
+     */
+    boolean tryExecuteWithLock(String lockKey, Duration leaseTime, Runnable task);
 }

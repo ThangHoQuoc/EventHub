@@ -1,6 +1,7 @@
 package com.eventhub.eventhub_backend.ticket.dto.request;
 
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -20,7 +21,7 @@ public class UpdateTicketTypeRequest {
 
     String description;
 
-    @Positive
+    @PositiveOrZero // 0 = vé miễn phí, xác nhận ngay không qua cổng thanh toán
     BigDecimal price;
 
     @Positive

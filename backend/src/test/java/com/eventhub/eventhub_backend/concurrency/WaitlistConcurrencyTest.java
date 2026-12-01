@@ -23,7 +23,8 @@ import com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import com.eventhub.eventhub_backend.support.EnabledIfPostgresAvailable;
+import com.eventhub.eventhub_backend.support.PostgresTestDatabase;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,24 +48,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** PostgreSQL thử riêng, transaction thật và quan sát lock waiter thay vì đoán thứ tự bằng sleep. */
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
+        "spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.show-sql=false",
         "spring.datasource.driver-class-name=org.postgresql.Driver",
         "spring.datasource.hikari.maximum-pool-size=6",
         "spring.datasource.hikari.connection-init-sql=SET lock_timeout = '8s'",
         "jwt.secret=concurrency-test-only-not-a-real-secret-0123456789abcdef", "jwt.expiration=3600000"
 })
-@EnabledIfEnvironmentVariable(named = "EVENTHUB_CONCURRENCY_JDBC_URL", matches = ".+")
+@EnabledIfPostgresAvailable
 @Timeout(40)
 class WaitlistConcurrencyTest {
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
-        String url = System.getenv("EVENTHUB_CONCURRENCY_JDBC_URL");
-        if (url == null || !url.matches("jdbc:postgresql://(?:localhost|127\\.0\\.0\\.1):\\d+/eventhub_concurrency[a-zA-Z0-9_]*")) {
-            throw new IllegalArgumentException("Cần PostgreSQL localhost riêng tên eventhub_concurrency*; test dùng create-drop");
-        }
-        registry.add("spring.datasource.url", () -> url);
-        registry.add("spring.datasource.username", () -> System.getenv("EVENTHUB_CONCURRENCY_USERNAME"));
-        registry.add("spring.datasource.password", () -> System.getenv("EVENTHUB_CONCURRENCY_PASSWORD"));
+        PostgresTestDatabase.Connection db = PostgresTestDatabase.get();
+        registry.add("spring.datasource.url", db::url);
+        registry.add("spring.datasource.username", db::username);
+        registry.add("spring.datasource.password", db::password);
     }
 
     @Autowired EntityManager em;
@@ -269,7 +267,7 @@ class WaitlistConcurrencyTest {
         inventory(10);
         pendingBooking(2);
         String entryId = waiting(otherUserId, 2, Instant.now().minusSeconds(60));
-        assertEquals(1, bookings.expirePendingBookings(Instant.now().minusSeconds(900)));
+        assertEquals(1, bookings.expirePendingBookings(Instant.now()));
         assertSold(8);
         List<WaitlistOffer> generated = activeOffers();
         assertEquals(1, generated.size()); assertEquals(entryId, generated.getFirst().getWaitlistEntry().getId());
@@ -425,7 +423,8 @@ class WaitlistConcurrencyTest {
         inventory(10);
         String entryId = waiting(userId, 1, Instant.now().minusSeconds(60));
         inventory(9); // Giả lập chỗ đã trả nhưng sự kiện sau commit bị bỏ lỡ khi tiến trình dừng.
-        WaitlistScheduler recoveryJob = new WaitlistScheduler(offers, entryRepository);
+        WaitlistScheduler recoveryJob = new WaitlistScheduler(offers, entryRepository,
+                new com.eventhub.eventhub_backend.common.lock.InMemoryDistributedLockService());
         recoveryJob.expireCreatedWaitlistOffers();
         List<WaitlistOffer> generated = activeOffers();
         assertEquals(1, generated.size()); assertEquals(entryId, generated.getFirst().getWaitlistEntry().getId());
@@ -441,12 +440,13 @@ class WaitlistConcurrencyTest {
     private String pendingBooking(int quantity) {
         return tx.execute(status -> {
             Booking booking = Booking.builder().customer(em.find(User.class, userId))
-                    .status(BookingStatus.PENDING_PAYMENT).totalAmount(BigDecimal.TEN.multiply(BigDecimal.valueOf(quantity))).build();
+                    .status(BookingStatus.PENDING_PAYMENT).holdExpiresAt(Instant.now().plusSeconds(900))
+                    .totalAmount(BigDecimal.TEN.multiply(BigDecimal.valueOf(quantity))).build();
             booking.setItems(List.of(BookingItem.builder().booking(booking).ticketType(em.find(TicketType.class, typeId))
                     .quantity(quantity).unitPrice(BigDecimal.TEN).subtotal(booking.getTotalAmount()).build()));
             em.persist(booking); em.flush();
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
-                    .setParameter("created", Instant.now().minusSeconds(1800)).setParameter("id", booking.getId()).executeUpdate();
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
+                    .setParameter("created", Instant.now().minusSeconds(900)).setParameter("id", booking.getId()).executeUpdate();
             return booking.getId();
         });
     }

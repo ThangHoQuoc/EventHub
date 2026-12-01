@@ -61,10 +61,12 @@ Backend có tích hợp tạo URL thanh toán VNPay, callback/IPN và gửi emai
 | Thành phần | Công nghệ |
 | --- | --- |
 | Backend | Java 21, Spring Boot 3.5, Spring MVC, Spring Security, Spring Data JPA/Hibernate |
-| Database | PostgreSQL; H2 cho một phần kiểm thử |
+| Database | PostgreSQL, Flyway migration; H2 cho test đơn vị |
+| Cache / khóa | Redis + Redisson (bật bằng `EVENTHUB_REDIS_ENABLED=true`) |
+| Tài liệu API | springdoc-openapi, Swagger UI tại `/swagger-ui.html` (tắt ở prod) |
 | Frontend | React 19, TypeScript, Vite, React Router |
 | Tích hợp | VNPay, Spring Mail, QR qua ZXing và thư viện frontend |
-| Kiểm thử | JUnit 5, Mockito, Node test runner; kịch bản tải k6 |
+| Kiểm thử | JUnit 5, Mockito, Testcontainers (PostgreSQL, Redis), Node test runner; kịch bản tải k6 |
 | Đóng gói và CI | Maven Wrapper, Docker Compose, Nginx, GitHub Actions |
 
 ## Kiến trúc tổng quan
@@ -92,7 +94,11 @@ Yêu cầu: JDK 21, Node.js 20.19+ và Docker Compose. Maven Wrapper có sẵn t
 docker compose -f backend/docker-compose.yml up -d postgres
 ```
 
-Compose local mở PostgreSQL tại `localhost:5433`. Cấu hình kết nối nằm trong `application-local.yml`; dùng biến môi trường để ghi đè khi cần. Không dùng database có dữ liệu quan trọng để thử seed hoặc kiểm thử phá hủy schema.
+Compose local mở PostgreSQL tại `localhost:5433`. Cấu hình kết nối nằm trong `application-local.yml`; dùng biến môi trường để ghi đè khi cần.
+
+Schema do **Flyway** dựng khi backend khởi động (`src/main/resources/db/migration`); Hibernate chỉ `validate`. Profile `local`/`sit` nạp thêm dữ liệu demo từ `db/seed/R__seed_demo.sql`. Thay đổi schema = thêm file `V{n}__mo_ta.sql`, không sửa file đã chạy. DB cũ tạo bằng `ddl-auto=update` được tự baseline ở V1 rồi chạy tiếp từ V2.
+
+Muốn dùng Redis (khóa Redisson cho scheduler, cache chi tiết sự kiện): `docker compose up -d redis` và đặt `EVENTHUB_REDIS_ENABLED=true`. Bắt buộc bật khi chạy nhiều hơn một instance backend.
 
 **2. Backend** — trong PowerShell, từ thư mục gốc:
 
@@ -113,6 +119,8 @@ npm ci
 npm run dev
 ```
 
+Swagger UI: `http://localhost:8080/swagger-ui.html` (bấm **Authorize**, dán access token từ `POST /api/v1/auth/login`).
+
 Mở `http://localhost:5173`. Vite proxy `/api` đến backend tại `http://localhost:8080`. Đăng ký công khai tạo CUSTOMER; tài khoản có quyền ORGANIZER/ADMIN cần được chuẩn bị riêng trong môi trường thử.
 
 ## Kiểm thử
@@ -130,7 +138,7 @@ npm test
 npm run build
 ```
 
-Các test PostgreSQL đồng thời chỉ chạy khi có `EVENTHUB_CONCURRENCY_JDBC_URL`, `EVENTHUB_CONCURRENCY_USERNAME` và `EVENTHUB_CONCURRENCY_PASSWORD`. Chúng dùng `create-drop`: chỉ trỏ đến database thử riêng tên `eventhub_concurrency*` trên localhost. Lệnh test mặc định có thể bỏ qua các bộ này; luôn kiểm tra số test skipped trong báo cáo.
+Test PostgreSQL (40 test đồng thời, test migration Flyway) và test Redis tự dựng container bằng **Testcontainers** nếu máy có Docker. Không có Docker thì có thể trỏ tới DB thử riêng qua `EVENTHUB_CONCURRENCY_JDBC_URL`/`_USERNAME`/`_PASSWORD` (chỉ chấp nhận DB localhost tên `eventhub_concurrency*`) và Redis qua `EVENTHUB_TEST_REDIS_HOST`/`_PORT`. Không có cả hai thì các test này bị skip; đặt `EVENTHUB_REQUIRE_POSTGRES_TESTS=true` và `EVENTHUB_REQUIRE_REDIS_TESTS=true` (CI đã đặt) để skip thành lỗi.
 
 - [Kiểm chứng booking/check-in](docs/project/concurrency-verification.md)
 - [Kiểm chứng waitlist](docs/project/phase-8-verification.md)
@@ -145,9 +153,8 @@ Các test PostgreSQL đồng thời chỉ chạy khi có `EVENTHUB_CONCURRENCY_J
 
 - Đối soát payment, chính sách hủy sự kiện/hoàn tiền và xử lý kết quả thanh toán đến muộn cần nghiệm thu thêm.
 - Trang Profile chưa nối đầy đủ các API cập nhật hồ sơ/đổi mật khẩu.
-- EventMatch hiện phân tích từ khóa và chấm điểm theo luật; chưa có tích hợp mô hình AI trong service hiện tại.
-- Các lớp mang tên Redis cache/lock hiện lưu dữ liệu trong JVM; chưa phải cơ chế phân tán qua Redis.
-- Cần tiếp tục hoàn thiện migration, kiểm thử E2E, cấu hình production và bằng chứng benchmark có thể tái lập.
+- EventMatch dùng Gemini để trích xuất sở thích (khi có `GEMINI_API_KEY`), fallback phân tích từ khóa; xếp hạng vẫn theo luật ở backend.
+- Cần tiếp tục hoàn thiện kiểm thử E2E, cấu hình production và bằng chứng benchmark có thể tái lập.
 
 Dockerfile và `docker-compose.prod.yml` là cấu hình đóng gói hiện có. Trước triển khai public, cần rà soát profile, secret và URL nhà cung cấp theo môi trường; repository không cam kết các giá trị mặc định phù hợp production.
 

@@ -45,7 +45,11 @@ public class SecurityConfig {
                                 "/api/v1/payments/vnpay-callback",
                                 "/api/v1/payments/vnpay-ipn",
                                 "/actuator/health",
-                                "/actuator/info"
+                                "/actuator/info",
+                                // Swagger UI + OpenAPI JSON; đã tắt hẳn ở profile prod
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/organizer/**").hasAnyRole("ORGANIZER", "ADMIN")

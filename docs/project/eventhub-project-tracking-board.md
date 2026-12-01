@@ -1,8 +1,8 @@
 # 📊 EventHub Project Tracking Board & Task Management
 
 > **Dự án**: EventHub — Nền tảng Quản lý sự kiện, Đặt vé trực tuyến, Thanh toán tự động & Check-in QR  
-> **Cập nhật lần cuối**: 31/10/2026  
-> **Trạng thái tổng thể**: Dự án EventHub đã HOÀN THÀNH 100% TOÀN BỘ 7 PHASES (41/41 Tasks). Hệ thống sẵn sàng chạy Production.
+> **Cập nhật lần cuối**: 01/12/2026  
+> **Trạng thái tổng thể**: Phase 1–7 đã xong về code (Redis/Redisson, Flyway, CI, Swagger bổ sung ngày 01/12/2026). CI cần chạy xanh trên GitHub trước khi coi là nghiệm thu. Chưa sẵn sàng chạy production: còn thiếu hoàn tiền, đối soát thanh toán, xử lý thanh toán trễ (Giai đoạn 2 của kế hoạch nâng cấp).
 
 ---
 
@@ -47,7 +47,7 @@ flowchart TD
 | **TSK-104** | Waitlist Event Dispatcher | Backend | `P1` | `DONE` | Phát `TicketAvailabilityChangedEvent` sau khi hủy booking commit thành công. |
 | **TSK-105** | Smart Waitlist Reconciler | Backend | `P1` | `DONE` | Tính budget trừ offer `CREATED`, duyệt FIFO, xử lý TTL 15 phút. |
 | **TSK-106** | Schedulers tác vụ nền | Backend | `P1` | `DONE` | `BookingScheduler` hủy đơn quá 15 phút; `WaitlistScheduler` quét offer hết hạn. |
-| **TSK-107** | Unit & Concurrency Test Suite | Test | `P0` | `DONE` | 123 tests JUnit/H2 pass 100%; 40 concurrency integration tests sẵn sàng. |
+| **TSK-107** | Unit & Concurrency Test Suite | Test | `P0` | `DONE` | 169 test backend. 40 test đồng thời + 2 test migration chạy trên PostgreSQL thật (Testcontainers hoặc biến `EVENTHUB_CONCURRENCY_*`), trên schema do Flyway dựng. |
 
 ---
 
@@ -123,28 +123,28 @@ flowchart TD
 
 ---
 
-### ✅ Phase 7: Tối ưu Caching, Đóng gói Docker & CI/CD (Ưu tiên: P2 — ĐÃ XONG)
+### ✅ Phase 7: Tối ưu Caching, Đóng gói Docker & CI/CD (Ưu tiên: P2 — XONG, CHỜ CI XANH)
 *Mục tiêu: Đưa hệ thống vào trạng thái Production-Ready và vận hành tự động.*
 
 | Mã Task | GitHub Issue | Tên Task | Phân hệ | Mức ưu tiên | Trạng thái | Tiêu chí nghiệm thu (DoD) |
 |---|:---:|---|---|:---:|:---:|---|
-| **TSK-701** | [#43](https://github.com/ThangHoQuoc/EventHub/issues/43) | Tích hợp Redis Caching cho Events | Backend | `P2` | `DONE` | Cache danh sách sự kiện public `GET /events/public` và chi tiết sự kiện với TTL & Evict. |
-| **TSK-702** | [#44](https://github.com/ThangHoQuoc/EventHub/issues/44) | Redisson Distributed Lock cho Reservation | Backend | `P2` | `DONE` | Bảo vệ giữ chỗ và mua vé trên môi trường phân tán đa máy chủ (Multi-node). |
+| **TSK-701** | [#43](https://github.com/ThangHoQuoc/EventHub/issues/43) | Tích hợp Redis Caching cho Events | Backend | `P2` | `DONE` | `@Cacheable` chi tiết sự kiện public trên Redis (TTL 10 phút, JSON), xóa khi sửa/publish/hủy/hoàn tất. Test: `RedisIntegrationTest`, `EventCacheIntegrationTest`. |
+| **TSK-702** | [#44](https://github.com/ThangHoQuoc/EventHub/issues/44) | Redisson Distributed Lock cho Reservation | Backend | `P2` | `DONE` | `RedissonDistributedLockService` khóa 3 scheduler để mỗi lượt chỉ 1 instance chạy (test với 2 RedissonClient). Chống bán vượt vẫn dựa vào khóa hàng PostgreSQL + CHECK `sold_quantity <= quantity` (Flyway V2). |
 | **TSK-703** | [#45](https://github.com/ThangHoQuoc/EventHub/issues/45) | Multi-stage Dockerfile cho Backend & Frontend | DevOps | `P2` | `DONE` | Đóng gói Backend (Java 21 JRE slim) và Frontend (Nginx alpine SPA routing). |
-| **TSK-704** | [#46](https://github.com/ThangHoQuoc/EventHub/issues/46) | `docker-compose.prod.yml` hoàn chỉnh | DevOps | `P2` | `DONE` | Chạy toàn bộ hệ sinh thái (Postgres 17 + Redis 7 + Backend + Frontend Nginx). |
-| **TSK-705** | [#47](https://github.com/ThangHoQuoc/EventHub/issues/47) | GitHub Actions CI Pipeline | DevOps | `P2` | `DONE` | Tự động chạy `mvn test` và `npm test` mỗi khi có commit hoặc Pull Request. |
+| **TSK-704** | [#46](https://github.com/ThangHoQuoc/EventHub/issues/46) | `docker-compose.prod.yml` hoàn chỉnh | DevOps | `P2` | `DONE` | Chạy Postgres 17 + Redis 7 + Backend + Frontend Nginx. Backend bật `EVENTHUB_REDIS_ENABLED`, secret bắt buộc qua biến môi trường. |
+| **TSK-705** | [#47](https://github.com/ThangHoQuoc/EventHub/issues/47) | GitHub Actions CI Pipeline | DevOps | `P2` | `CHỜ CI XANH` | `.github/workflows/ci.yml`: backend `mvnw verify` (Testcontainers, bắt buộc không skip), frontend typecheck/test/build, gitleaks, build Docker image. Đánh dấu DONE khi lần chạy đầu trên GitHub xanh. |
 
 ---
 
 ## 📈 Tóm tắt Tỷ lệ Hoàn thành Dự án
 
 ```
-[████████████████████████████████████████] 100% HOÀN THÀNH TOÀN DIỆN DỰ ÁN
+[███████████████████████████████████████░] 40/41 TASK (CI chờ lần chạy xanh đầu tiên)
 - Phase 1 (Invariants & Concurrency):   [████████████████████] 100% (7/7 Tasks)
 - Phase 2 (Core APIs & FE Connect):     [████████████████████] 100% (8/8 Tasks)
 - Phase 3 (Online Payment Gateway):     [████████████████████] 100% (7/7 Tasks)
 - Phase 4 (Notification & Email):       [████████████████████] 100% (7/7 Tasks)
 - Phase 5 (Admin & Analytics):          [████████████████████] 100% (7/7 Tasks)
 - Phase 6 (AI EventMatch):              [████████████████████] 100% (3/3 Tasks)
-- Phase 7 (Redis, Docker & CI/CD):      [████████████████████] 100% (5/5 Tasks)
+- Phase 7 (Redis, Docker & CI/CD):      [████████████████░░░░] 4/5 Tasks xong, CI chờ chạy xanh
 ```

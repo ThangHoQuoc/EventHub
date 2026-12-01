@@ -17,14 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EventMatchingServiceImpl implements EventMatchingService {
+
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final EventRepository eventRepository;
     private final EventMatchAiService eventMatchAiService;
@@ -36,14 +38,22 @@ public class EventMatchingServiceImpl implements EventMatchingService {
         ExtractedPreferencesDto prefs = eventMatchAiService.parsePrompt(prompt);
 
         // Lấy tất cả sự kiện đã công bố (PUBLISHED)
-        List<Event> publishedEvents = eventRepository.findAll().stream()
-                .filter(e -> e.getStatus() == EventStatus.PUBLISHED)
-                .collect(Collectors.toList());
+        List<Event> publishedEvents = eventRepository.findByStatus(EventStatus.PUBLISHED);
 
         Instant now = Instant.now();
         List<MatchedEventItemDto> matchedList = new ArrayList<>();
 
+        // Khoảng thời gian cụ thể (nếu AI/heuristic trích xuất được), tính theo giờ Việt Nam
+        Instant windowStart = prefs.getStartDate() != null ? prefs.getStartDate().atStartOfDay(VN_ZONE).toInstant() : null;
+        Instant windowEnd = prefs.getEndDate() != null ? prefs.getEndDate().plusDays(1).atStartOfDay(VN_ZONE).toInstant() : null;
+        boolean hasWindow = windowStart != null || windowEnd != null;
+
         for (Event event : publishedEvents) {
+            // Bỏ qua sự kiện đã kết thúc
+            if (event.getEndAt() != null && event.getEndAt().isBefore(now)) {
+                continue;
+            }
+
             // Xác định minPrice và availableQuantity từ ticketTypes
             BigDecimal minPrice = BigDecimal.ZERO;
             int totalAvailable = 0;
@@ -108,7 +118,16 @@ public class EventMatchingServiceImpl implements EventMatchingService {
             }
 
             // 4. Kiểm tra thời gian (Trọng số 10%)
-            if (event.getStartAt() != null) {
+            if (hasWindow && event.getStartAt() != null) {
+                boolean afterStart = windowStart == null || !event.getStartAt().isBefore(windowStart);
+                boolean beforeEnd = windowEnd == null || event.getStartAt().isBefore(windowEnd);
+                if (afterStart && beforeEnd) {
+                    score += 15;
+                    reasons.add("Diễn ra đúng thời gian bạn muốn (" + prefs.getTimeRange() + ")");
+                } else {
+                    score -= 15;
+                }
+            } else if (event.getStartAt() != null) {
                 if (event.getStartAt().isAfter(now)) {
                     score += 5;
                     if (event.getStartAt().isBefore(now.plus(7, ChronoUnit.DAYS))) {
@@ -116,6 +135,27 @@ public class EventMatchingServiceImpl implements EventMatchingService {
                         reasons.add("Sắp diễn ra trong tuần này");
                     }
                 }
+            }
+
+            // 5. Từ khóa ý định từ AI: chủ đề, trình độ, mục tiêu (tối đa +15)
+            if (prefs.getKeywords() != null && !prefs.getKeywords().isEmpty()) {
+                String haystack = String.join(" ",
+                        Objects.toString(event.getTitle(), ""),
+                        Objects.toString(event.getCategory(), ""),
+                        Objects.toString(event.getDescription(), "")).toLowerCase(Locale.ROOT);
+                List<String> hits = prefs.getKeywords().stream()
+                        .filter(k -> haystack.contains(k.toLowerCase(Locale.ROOT)))
+                        .limit(3)
+                        .toList();
+                if (!hits.isEmpty()) {
+                    score += hits.size() * 5;
+                    reasons.add("Liên quan đến " + String.join(", ", hits));
+                }
+            }
+
+            // 6. Còn vé hay không (hết vé vẫn hiển thị vì có waitlist, nhưng xếp thấp hơn)
+            if (totalAvailable <= 0) {
+                score -= 10;
             }
 
             // Giới hạn điểm số từ 40 đến 99

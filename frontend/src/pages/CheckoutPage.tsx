@@ -9,6 +9,8 @@ import { useAuth } from "../context/AuthContext";
 import { readSelection } from "../utils/bookingState";
 import { formatCurrency, formatDateTime } from "../utils/format";
 import { LineIcon } from "../components/ui/LineIcon";
+import { TermsModal } from "../components/checkout/TermsModal";
+import { REFUND_POLICY_SHORT } from "../content/refundPolicy";
 
 export function CheckoutPage() {
   const [params] = useSearchParams();
@@ -21,11 +23,7 @@ export function CheckoutPage() {
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(true);
 
-  // Voucher state
-  const [promoCode, setPromoCode] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState(0);
-  const [promoMessage, setPromoMessage] = useState("");
-  const [promoError, setPromoError] = useState("");
+  const [termsOpen, setTermsOpen] = useState(false);
 
   const resource = useApiResource(async () => {
     if (!selection)
@@ -45,14 +43,8 @@ export function CheckoutPage() {
 
   const rawSubtotal =
     resource.data && selection ? resource.data.ticket.price * selection.quantity : 0;
-  const finalTotal = Math.max(0, rawSubtotal - appliedDiscount);
-
-  function applyPromo(e: React.FormEvent) {
-    e.preventDefault();
-    setAppliedDiscount(0);
-    setPromoMessage("");
-    setPromoError("Mã ưu đãi chưa được hỗ trợ; tổng tiền không giảm.");
-  }
+  // Chưa hỗ trợ mã ưu đãi nên tổng thanh toán bằng tiền vé.
+  const finalTotal = rawSubtotal;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -70,7 +62,9 @@ export function CheckoutPage() {
       const booking = await createBookingApi({
         items: [{ ticketTypeId: selection.ticketTypeId, quantity: selection.quantity }],
       });
-      navigate(`/payment?bookingId=${encodeURIComponent(booking.id)}`, { replace: true });
+      // Đơn miễn phí được xác nhận và phát vé ngay, không có bước thanh toán.
+      const next = booking.status === "CONFIRMED" ? "/payment/result" : "/payment";
+      navigate(`${next}?bookingId=${encodeURIComponent(booking.id)}`, { replace: true });
     } catch (err) {
       setError(
         err instanceof Error
@@ -129,12 +123,6 @@ export function CheckoutPage() {
                 <span>Phí dịch vụ nền tảng</span>
                 <span className="free-tag">Miễn phí</span>
               </div>
-              {appliedDiscount > 0 && (
-                <div className="ev-line-item discount">
-                  <span>Ưu đãi voucher</span>
-                  <strong>−{formatCurrency(appliedDiscount)}</strong>
-                </div>
-              )}
               <div className="ev-line-total">
                 <span>Tổng thanh toán</span>
                 <strong className="total-amount">{formatCurrency(finalTotal)}</strong>
@@ -207,40 +195,6 @@ export function CheckoutPage() {
             </div>
           </section>
 
-          {/* Card 3: Nhập mã ưu đãi / Voucher */}
-          <section className="ev-checkout-card">
-            <div className="ev-card-title-row">
-              <LineIcon name="sparkles" />
-              <h2>Mã giảm giá / Ưu đãi</h2>
-            </div>
-            <div className="ev-voucher-input-row">
-              <input
-                disabled={busy}
-                onChange={(e) => setPromoCode(e.target.value)}
-                placeholder="Nhập mã ưu đãi (nếu có)"
-                value={promoCode}
-              />
-              <button
-                className="ev-voucher-btn"
-                onClick={applyPromo}
-                type="button"
-              >
-                Áp dụng
-              </button>
-            </div>
-
-            {promoMessage && (
-              <p className="ev-promo-msg success">
-                <LineIcon name="check" /> {promoMessage}
-              </p>
-            )}
-            {promoError && (
-              <p className="ev-promo-msg error">
-                {promoError}
-              </p>
-            )}
-          </section>
-
           {/* Hộp kiểm điều khoản */}
           <div className="ev-terms-agreement">
             <label>
@@ -250,7 +204,11 @@ export function CheckoutPage() {
                 type="checkbox"
               />
               <span>
-                Tôi đồng ý với <strong>Điều khoản dịch vụ</strong> của EventHub, xác nhận thông tin vé đã chính xác và hiểu rõ chính sách không hoàn tiền sau khi phát hành vé.
+                Tôi đồng ý với{" "}
+                <button className="ev-terms-link" onClick={() => setTermsOpen(true)} type="button">
+                  Điều khoản và chính sách hoàn tiền
+                </button>{" "}
+                của EventHub, xác nhận thông tin vé đã chính xác và hiểu rằng {REFUND_POLICY_SHORT}.
               </span>
             </label>
           </div>
@@ -262,7 +220,13 @@ export function CheckoutPage() {
               disabled={busy || !agreed}
               type="submit"
             >
-              <span>{busy ? "Đang tạo đơn giữ chỗ..." : "Tạo đơn giữ chỗ & Chuyển sang thanh toán"}</span>
+              <span>
+                {busy
+                  ? "Đang tạo đơn..."
+                  : finalTotal === 0
+                    ? "Nhận vé miễn phí"
+                    : "Tạo đơn giữ chỗ & Chuyển sang thanh toán"}
+              </span>
               <LineIcon name="arrow-right" />
             </button>
             <Link
@@ -274,6 +238,7 @@ export function CheckoutPage() {
           </div>
         </form>
       )}
+      <TermsModal onClose={() => setTermsOpen(false)} open={termsOpen} />
     </CheckoutLayout>
   );
 }

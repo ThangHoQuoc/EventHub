@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import type { Event } from "../../types/event";
 import type { TicketType } from "../../types/ticket";
-import { formatCurrency } from "../../utils/format";
+import { formatTicketPrice } from "../../utils/format";
 import { Button } from "../ui/Button";
 import { TicketTypeCard } from "./TicketTypeCard";
 import { joinWaitlistApi } from "../../api/waitlist";
@@ -99,7 +99,7 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
         <>
           <div className="total-row">
             <span>Tổng tiền</span>
-            <strong>{formatCurrency(total)}</strong>
+            <strong>{formatTicketPrice(total)}</strong>
           </div>
           <Button disabled={!selected || quantity > selected.availableQuantity} onClick={() => navigate(`/checkout?eventId=${encodeURIComponent(event.id)}&ticketTypeId=${encodeURIComponent(selected!.id)}&quantity=${quantity}`)}>Đặt vé</Button>
         </>

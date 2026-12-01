@@ -20,7 +20,8 @@ import com.eventhub.eventhub_backend.ticketing.service.TicketService;
 import com.eventhub.eventhub_backend.user.entity.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import com.eventhub.eventhub_backend.support.EnabledIfPostgresAvailable;
+import com.eventhub.eventhub_backend.support.PostgresTestDatabase;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,7 +49,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * khi PostgreSQL xác nhận transaction sau đang chờ khóa, thay vì dựa vào sleep.
  */
 @SpringBootTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        // Schema dựng bằng migration Flyway thật, Hibernate chỉ validate: test chạy trên đúng schema production.
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=validate",
         "spring.jpa.show-sql=false",
         "spring.datasource.driver-class-name=org.postgresql.Driver",
         "spring.datasource.hikari.maximum-pool-size=6",
@@ -56,18 +59,15 @@ import static org.junit.jupiter.api.Assertions.*;
         "jwt.secret=concurrency-test-only-not-a-real-secret-0123456789abcdef",
         "jwt.expiration=3600000"
 })
-@EnabledIfEnvironmentVariable(named = "EVENTHUB_CONCURRENCY_JDBC_URL", matches = ".+")
+@EnabledIfPostgresAvailable
 @Timeout(40)
 class BookingConcurrencyTest {
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
-        String url = System.getenv("EVENTHUB_CONCURRENCY_JDBC_URL");
-        if (url == null || !url.matches("jdbc:postgresql://(?:localhost|127\\.0\\.0\\.1):\\d+/eventhub_concurrency[a-zA-Z0-9_]*")) {
-            throw new IllegalArgumentException("Cần PostgreSQL localhost riêng tên eventhub_concurrency*; test dùng create-drop");
-        }
-        registry.add("spring.datasource.url", () -> url);
-        registry.add("spring.datasource.username", () -> System.getenv("EVENTHUB_CONCURRENCY_USERNAME"));
-        registry.add("spring.datasource.password", () -> System.getenv("EVENTHUB_CONCURRENCY_PASSWORD"));
+        PostgresTestDatabase.Connection db = PostgresTestDatabase.get();
+        registry.add("spring.datasource.url", db::url);
+        registry.add("spring.datasource.username", db::username);
+        registry.add("spring.datasource.password", db::password);
     }
 
     @Autowired EntityManager em;
@@ -107,7 +107,7 @@ class BookingConcurrencyTest {
                     .quantity(10).soldQuantity(4).event(event).build();
             em.persist(type);
             Booking booking = Booking.builder().customer(user).status(BookingStatus.PENDING_PAYMENT)
-                    .totalAmount(new BigDecimal("20.00")).build();
+                    .holdExpiresAt(Instant.now().plusSeconds(900)).totalAmount(new BigDecimal("20.00")).build();
             BookingItem item = BookingItem.builder().booking(booking).ticketType(type)
                     .quantity(2).unitPrice(BigDecimal.TEN).subtotal(new BigDecimal("20.00")).build();
             booking.setItems(List.of(item));
@@ -115,7 +115,7 @@ class BookingConcurrencyTest {
             em.flush();
             bookingId = booking.getId(); ticketTypeId = type.getId();
             eventId = event.getId(); userId = user.getId();
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
                     .setParameter("created", expiryCutoff.minusSeconds(60))
                     .setParameter("id", bookingId).executeUpdate();
         });
@@ -195,8 +195,10 @@ class BookingConcurrencyTest {
 
     @Test
     void failedTicketIssuanceRollsBackPaymentAndBookingConfirmation() {
-        tx.executeWithoutResult(status ->
-                em.find(Booking.class, bookingId).getItems().getFirst().setQuantity(0));
+        // Làm hỏng booking để phát vé thất bại. Không đặt quantity=0 được nữa vì DB có CHECK quantity > 0 (V2),
+        // nên xóa hẳn dòng item: booking CONFIRMED không có item thì TicketService từ chối phát vé.
+        tx.executeWithoutResult(status -> em.createNativeQuery("delete from booking_items where booking_id = :id")
+                .setParameter("id", bookingId).executeUpdate());
         AppException failure = assertThrows(AppException.class, () -> confirm("issuance-must-rollback"));
         assertEquals(ErrorCode.INVALID_REQUEST, failure.getErrorCode());
         assertState(BookingStatus.PENDING_PAYMENT, 4, 0, 0);
@@ -269,7 +271,8 @@ class BookingConcurrencyTest {
     private void createOtherBooking() {
         tx.executeWithoutResult(status -> {
             Booking other = Booking.builder().customer(em.find(User.class, userId))
-                    .status(BookingStatus.PENDING_PAYMENT).totalAmount(new BigDecimal("20.00")).build();
+                    .status(BookingStatus.PENDING_PAYMENT).holdExpiresAt(Instant.now().plusSeconds(900))
+                    .totalAmount(new BigDecimal("20.00")).build();
             other.setItems(List.of(BookingItem.builder().booking(other)
                     .ticketType(em.find(TicketType.class, ticketTypeId)).quantity(2)
                     .unitPrice(BigDecimal.TEN).subtotal(new BigDecimal("20.00")).build()));
@@ -277,7 +280,7 @@ class BookingConcurrencyTest {
             em.flush();
             otherBookingId = other.getId();
             // Hai chỗ này đã được tính trong soldQuantity=4 của fixture ban đầu.
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
                     .setParameter("created", expiryCutoff.minusSeconds(60))
                     .setParameter("id", otherBookingId).executeUpdate();
         });

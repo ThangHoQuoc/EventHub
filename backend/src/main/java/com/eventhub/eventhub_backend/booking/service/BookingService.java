@@ -17,7 +17,8 @@ public interface BookingService {
 
     BookingResponse cancelBooking(String bookingId);
 
-    int expirePendingBookings(Instant expiresBefore);
+    /** Hết hạn các đơn PENDING_PAYMENT có holdExpiresAt trước {@code now} và trả tồn kho. */
+    int expirePendingBookings(Instant now);
 
     PageResponse<BookingResponse> getPendingBookings(Pageable pageable);
 }

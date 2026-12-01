@@ -3,31 +3,55 @@ package com.eventhub.eventhub_backend.notification.service.Impl;
 import com.eventhub.eventhub_backend.booking.entity.Booking;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.notification.service.QRCodeService;
+import com.eventhub.eventhub_backend.refund.entity.RefundReason;
 import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
 import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
 import java.text.NumberFormat;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 
+/**
+ * Gửi email thông báo.
+ *
+ * <p>Mỗi phương thức public chạy đồng bộ trên luồng của caller để chụp dữ liệu cần thiết
+ * từ entity (vẫn đang trong transaction/session của caller), rồi mới đẩy việc dựng HTML,
+ * sinh QR và gửi mail sang {@code mailTaskExecutor}. Luồng gửi mail không bao giờ chạm vào
+ * entity JPA, nên không dùng chung Hibernate session với luồng đang commit.
+ *
+ * <p>Nếu đang có transaction, việc gửi chỉ được lên lịch sau khi transaction commit thành công:
+ * transaction rollback thì không gửi email.
+ */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender javaMailSender;
     private final QRCodeService qrCodeService;
+    private final Executor mailTaskExecutor;
+
+    public EmailServiceImpl(JavaMailSender javaMailSender,
+                            QRCodeService qrCodeService,
+                            @Qualifier("mailTaskExecutor") Executor mailTaskExecutor) {
+        this.javaMailSender = javaMailSender;
+        this.qrCodeService = qrCodeService;
+        this.mailTaskExecutor = mailTaskExecutor;
+    }
 
     @Value("${app.mail.enabled:false}")
     private boolean mailEnabled;
@@ -43,7 +67,6 @@ public class EmailServiceImpl implements EmailService {
 
     private static final NumberFormat CURRENCY_FORMATTER = NumberFormat.getCurrencyInstance(Locale.of("vi", "VN"));
 
-    @Async("mailTaskExecutor")
     @Override
     public void sendTicketConfirmationEmail(Booking booking, List<TicketResponse> tickets) {
         if (booking == null || booking.getCustomer() == null) {
@@ -51,16 +74,26 @@ public class EmailServiceImpl implements EmailService {
             return;
         }
 
+        // Chụp dữ liệu trên luồng caller; luồng mail chỉ dùng các giá trị bất biến này.
         String recipientEmail = booking.getCustomer().getEmail();
         String customerName = booking.getCustomer().getFullName() != null ? booking.getCustomer().getFullName() : "Quý khách";
-        String eventTitle = tickets != null && !tickets.isEmpty() && tickets.getFirst().getEventTitle() != null
+        String bookingId = booking.getId();
+        BigDecimal totalAmount = booking.getTotalAmount();
+        List<TicketResponse> ticketSnapshot = tickets != null ? List.copyOf(tickets) : List.of();
+
+        dispatchAfterCommit(() -> doSendTicketConfirmationEmail(recipientEmail, customerName, bookingId, totalAmount, ticketSnapshot));
+    }
+
+    private void doSendTicketConfirmationEmail(String recipientEmail, String customerName, String bookingId,
+                                               BigDecimal totalAmount, List<TicketResponse> tickets) {
+        String eventTitle = !tickets.isEmpty() && tickets.getFirst().getEventTitle() != null
                 ? tickets.getFirst().getEventTitle()
                 : "Sự kiện EventHub";
 
         String subject = "[EventHub] Xác nhận đặt vé thành công & Vé điện tử - " + eventTitle;
 
         try {
-            String htmlContent = buildTicketConfirmationHtml(booking, customerName, eventTitle, tickets);
+            String htmlContent = buildTicketConfirmationHtml(bookingId, totalAmount, customerName, eventTitle, tickets);
 
             if (mailEnabled) {
                 sendHtmlEmail(recipientEmail, subject, htmlContent);
@@ -69,14 +102,13 @@ public class EmailServiceImpl implements EmailService {
                 log.info("[MOCK EMAIL] Mail sending is disabled or in sandbox mode.");
                 log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
                 log.info("[MOCK EMAIL] Generated {} e-tickets with QR codes for booking ID: {}",
-                        tickets != null ? tickets.size() : 0, booking.getId());
+                        tickets.size(), bookingId);
             }
         } catch (Exception e) {
             log.error("Failed to send ticket confirmation email to {}: {}", recipientEmail, e.getMessage(), e);
         }
     }
 
-    @Async("mailTaskExecutor")
     @Override
     public void sendWaitlistOfferEmail(WaitlistOffer offer) {
         if (offer == null || offer.getWaitlistEntry() == null || offer.getWaitlistEntry().getCustomer() == null) {
@@ -92,10 +124,18 @@ public class EmailServiceImpl implements EmailService {
                 ? offer.getTicketType().getEvent().getTitle()
                 : "Sự kiện EventHub";
 
+        int quantity = offer.getQuantity() != null ? offer.getQuantity() : 0;
+        Instant expiresAt = offer.getExpiresAt();
+
+        dispatchAfterCommit(() -> doSendWaitlistOfferEmail(recipientEmail, customerName, eventTitle, ticketTypeName, quantity, expiresAt));
+    }
+
+    private void doSendWaitlistOfferEmail(String recipientEmail, String customerName, String eventTitle,
+                                          String ticketTypeName, int quantity, Instant expiresAt) {
         String subject = "[EventHub] Bạn nhận được suất mua vé từ Danh sách chờ - " + eventTitle;
 
         try {
-            String htmlContent = buildWaitlistOfferHtml(offer, customerName, eventTitle, ticketTypeName);
+            String htmlContent = buildWaitlistOfferHtml(expiresAt, quantity, customerName, eventTitle, ticketTypeName);
 
             if (mailEnabled) {
                 sendHtmlEmail(recipientEmail, subject, htmlContent);
@@ -103,14 +143,13 @@ public class EmailServiceImpl implements EmailService {
             } else {
                 log.info("[MOCK EMAIL] Mail sending is disabled or in sandbox mode.");
                 log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
-                log.info("[MOCK EMAIL] Waitlist offer for ticket type: {} expires at: {}", ticketTypeName, offer.getExpiresAt());
+                log.info("[MOCK EMAIL] Waitlist offer for ticket type: {} expires at: {}", ticketTypeName, expiresAt);
             }
         } catch (Exception e) {
             log.error("Failed to send waitlist offer email to {}: {}", recipientEmail, e.getMessage(), e);
         }
     }
 
-    @Async("mailTaskExecutor")
     @Override
     public void sendSingleTicketEmail(Ticket ticket) {
         if (ticket == null || ticket.getCustomer() == null) {
@@ -124,22 +163,101 @@ public class EmailServiceImpl implements EmailService {
                 ? ticket.getTicketType().getEvent().getTitle()
                 : "Sự kiện EventHub";
 
+        String ticketTypeName = ticket.getTicketType() != null ? ticket.getTicketType().getName() : "Vé tiêu chuẩn";
+        String ticketCode = ticket.getTicketCode();
+        String qrPayload = ticket.getQrPayload();
+
+        dispatchAfterCommit(() -> doSendSingleTicketEmail(recipientEmail, customerName, eventTitle, ticketTypeName, ticketCode, qrPayload));
+    }
+
+    private void doSendSingleTicketEmail(String recipientEmail, String customerName, String eventTitle,
+                                         String ticketTypeName, String ticketCode, String qrPayload) {
         String subject = "[EventHub] Gửi lại vé điện tử - " + eventTitle;
 
         try {
-            String qrBase64 = qrCodeService.generateQRCodeBase64(ticket.getQrPayload(), 240, 240);
-            String ticketTypeName = ticket.getTicketType() != null ? ticket.getTicketType().getName() : "Vé tiêu chuẩn";
+            String qrBase64 = qrCodeService.generateQRCodeBase64(qrPayload, 240, 240);
 
-            String htmlContent = buildSingleTicketHtml(ticket, customerName, eventTitle, ticketTypeName, qrBase64);
+            String htmlContent = buildSingleTicketHtml(ticketCode, customerName, eventTitle, ticketTypeName, qrBase64);
 
             if (mailEnabled) {
                 sendHtmlEmail(recipientEmail, subject, htmlContent);
                 log.info("Single ticket email resent successfully to {}", recipientEmail);
             } else {
-                log.info("[MOCK EMAIL] Resent ticket email to: {} for ticketCode: {}", recipientEmail, ticket.getTicketCode());
+                log.info("[MOCK EMAIL] Resent ticket email to: {} for ticketCode: {}", recipientEmail, ticketCode);
             }
         } catch (Exception e) {
             log.error("Failed to resend ticket email to {}: {}", recipientEmail, e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void sendRefundNoticeEmail(Booking booking, BigDecimal amount, RefundReason reason) {
+        if (booking == null || booking.getCustomer() == null) {
+            log.warn("Cannot send refund notice email: booking or customer is null");
+            return;
+        }
+        String recipientEmail = booking.getCustomer().getEmail();
+        String customerName = booking.getCustomer().getFullName() != null ? booking.getCustomer().getFullName() : "Quý khách";
+        String bookingId = booking.getId();
+        String amountText = amount != null ? CURRENCY_FORMATTER.format(amount) : "";
+        String reasonText = switch (reason) {
+            case NO_INVENTORY -> "Thanh toán của bạn đến sau khi hết thời gian giữ chỗ và vé đã được bán hết.";
+            case EVENT_UNAVAILABLE -> "Sự kiện đã bị hủy hoặc không còn mở bán khi thanh toán của bạn được ghi nhận.";
+            case DUPLICATE_PAYMENT -> "Đơn hàng này đã được thanh toán trước đó; khoản thanh toán sau là khoản trùng.";
+        };
+
+        dispatchAfterCommit(() -> {
+            String subject = "[EventHub] Thông báo hoàn tiền cho đơn " + bookingId;
+            String html = String.format("""
+                <!DOCTYPE html>
+                <html lang="vi"><head><meta charset="UTF-8"><title>Hoàn tiền EventHub</title></head>
+                <body style="font-family:'Segoe UI', Tahoma, sans-serif; background:#f1f5f9; padding:30px 10px;">
+                  <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:28px 24px;">
+                    <h1 style="margin:0 0 16px; font-size:22px; color:#0f172a;">EventHub</h1>
+                    <p>Xin chào <strong>%s</strong>,</p>
+                    <p>EventHub đã nhận được khoản thanh toán <strong>%s</strong> cho đơn <strong>%s</strong> nhưng không thể phát vé.</p>
+                    <p>%s</p>
+                    <p>Chúng tôi đã tạo yêu cầu hoàn lại toàn bộ số tiền. Bạn sẽ nhận thêm email khi tiền được hoàn về tài khoản.</p>
+                    <p style="font-size:13px; color:#64748b;">Cần hỗ trợ? Liên hệ support@eventhub.vn và cung cấp mã đơn ở trên.</p>
+                  </div>
+                </body></html>
+                """, customerName, amountText, bookingId, reasonText);
+            try {
+                if (mailEnabled) {
+                    sendHtmlEmail(recipientEmail, subject, html);
+                    log.info("Refund notice email sent to {}", recipientEmail);
+                } else {
+                    log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
+                }
+            } catch (Exception e) {
+                log.error("Failed to send refund notice email to {}: {}", recipientEmail, e.getMessage(), e);
+            }
+        });
+    }
+
+    /**
+     * Có transaction đang chạy: chờ commit xong mới đẩy sang executor (rollback thì bỏ).
+     * Không có transaction: đẩy sang executor ngay.
+     */
+    private void dispatchAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    submit(task);
+                }
+            });
+        } else {
+            submit(task);
+        }
+    }
+
+    private void submit(Runnable task) {
+        try {
+            mailTaskExecutor.execute(task);
+        } catch (Exception e) {
+            // Hàng đợi mail đầy hoặc executor đã tắt: không được làm hỏng nghiệp vụ đã commit.
+            log.error("Could not schedule email task: {}", e.getMessage(), e);
         }
     }
 
@@ -153,7 +271,7 @@ public class EmailServiceImpl implements EmailService {
         javaMailSender.send(message);
     }
 
-    private String buildTicketConfirmationHtml(Booking booking, String customerName, String eventTitle, List<TicketResponse> tickets) {
+    private String buildTicketConfirmationHtml(String bookingId, BigDecimal totalAmount, String customerName, String eventTitle, List<TicketResponse> tickets) {
         StringBuilder ticketsHtml = new StringBuilder();
 
         if (tickets != null && !tickets.isEmpty()) {
@@ -174,7 +292,7 @@ public class EmailServiceImpl implements EmailService {
             }
         }
 
-        String totalFormatted = CURRENCY_FORMATTER.format(booking.getTotalAmount());
+        String totalFormatted = totalAmount != null ? CURRENCY_FORMATTER.format(totalAmount) : "";
 
         return String.format("""
             <!DOCTYPE html>
@@ -212,11 +330,11 @@ public class EmailServiceImpl implements EmailService {
                 </div>
             </body>
             </html>
-        """, customerName, eventTitle, booking.getId(), totalFormatted, tickets != null ? tickets.size() : 0, ticketsHtml.toString());
+        """, customerName, eventTitle, bookingId, totalFormatted, tickets != null ? tickets.size() : 0, ticketsHtml.toString());
     }
 
-    private String buildWaitlistOfferHtml(WaitlistOffer offer, String customerName, String eventTitle, String ticketTypeName) {
-        String expiryStr = offer.getExpiresAt() != null ? DATE_TIME_FORMATTER.format(offer.getExpiresAt()) : "trong 15 phút tới";
+    private String buildWaitlistOfferHtml(Instant expiresAt, int quantity, String customerName, String eventTitle, String ticketTypeName) {
+        String expiryStr = expiresAt != null ? DATE_TIME_FORMATTER.format(expiresAt) : "trong 15 phút tới";
         String eventLink = frontendUrl + "/events";
 
         return String.format("""
@@ -253,10 +371,10 @@ public class EmailServiceImpl implements EmailService {
                 </div>
             </body>
             </html>
-        """, customerName, eventTitle, ticketTypeName, offer.getQuantity(), expiryStr, eventLink);
+        """, customerName, eventTitle, ticketTypeName, quantity, expiryStr, eventLink);
     }
 
-    private String buildSingleTicketHtml(Ticket ticket, String customerName, String eventTitle, String ticketTypeName, String qrBase64) {
+    private String buildSingleTicketHtml(String ticketCode, String customerName, String eventTitle, String ticketTypeName, String qrBase64) {
         return String.format("""
             <!DOCTYPE html>
             <html lang="vi">
@@ -291,6 +409,6 @@ public class EmailServiceImpl implements EmailService {
                 </div>
             </body>
             </html>
-        """, customerName, eventTitle, ticketTypeName, ticket.getTicketCode(), qrBase64);
+        """, customerName, eventTitle, ticketTypeName, ticketCode, qrBase64);
     }
 }

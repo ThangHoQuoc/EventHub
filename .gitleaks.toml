@@ -1,0 +1,12 @@
+# Cấu hình gitleaks: dùng bộ luật mặc định, chỉ bỏ qua giá trị giả dùng trong test.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Giá trị chỉ dùng cho test, không phải secret thật"
+regexes = [
+  '''test-only-[a-z-]+''',
+  '''concurrency-test-only-not-a-real-secret''',
+  '''local-dev-only-jwt-secret-change-me''',
+  '''TEST_ONLY_VNPAY_HASH_SECRET''',
+]

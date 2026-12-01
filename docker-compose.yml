@@ -17,5 +17,18 @@ services:
       timeout: 5s
       retries: 5
 
+  # Bật bằng EVENTHUB_REDIS_ENABLED=true khi chạy backend để dùng khóa Redisson + cache Redis.
+  redis:
+    image: redis:7-alpine
+    container_name: eventhub-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
 volumes:
   eventhub_postgres_data:

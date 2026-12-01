@@ -1,3 +1,5 @@
+-- Dữ liệu demo. Chỉ nạp ở profile local/sit (spring.flyway.locations có classpath:db/seed).
+-- Là repeatable migration: Flyway chạy lại khi nội dung file thay đổi; mọi lệnh đều idempotent.
 -- ==============================================================================
 -- EventHub Realistic Comprehensive Seed Data for Testing & UI Demonstration
 -- ==============================================================================
@@ -33,7 +35,7 @@ VALUES
     NOW() + INTERVAL '3 days 6 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '5 days',
     NOW() - INTERVAL '5 days'
   ),
@@ -47,7 +49,7 @@ VALUES
     NOW() + INTERVAL '4 days 4 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '4 days',
     NOW() - INTERVAL '4 days'
   ),
@@ -61,7 +63,7 @@ VALUES
     NOW() + INTERVAL '6 days 4 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1559028012-481c04fa702d?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '3 days',
     NOW() - INTERVAL '3 days'
   ),
@@ -75,7 +77,7 @@ VALUES
     NOW() + INTERVAL '8 days 3 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1515169067865-5387ec356754?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '2 days',
     NOW() - INTERVAL '2 days'
   ),
@@ -89,7 +91,7 @@ VALUES
     NOW() + INTERVAL '12 days 8 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1452626038306-9aae5e071dd3?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '2 days',
     NOW() - INTERVAL '2 days'
   ),
@@ -103,7 +105,7 @@ VALUES
     NOW() + INTERVAL '5 days 8 hours',
     'PUBLISHED',
     'https://images.unsplash.com/photo-1508997449629-303059a039c0?auto=format&fit=crop&w=1200&q=80',
-    'ea2ef342-2e55-4c56-a222-46d2f692901d',
+    'usr-organizer-01',
     NOW() - INTERVAL '1 days',
     NOW() - INTERVAL '1 days'
   )
@@ -144,8 +146,8 @@ SET price = EXCLUDED.price, quantity = EXCLUDED.quantity, sold_quantity = EXCLUD
 
 -- 4. TẠO CÁC ĐƠN HÀNG MẪU (BOOKINGS, ITEMS, PAYMENTS, ISSUED TICKETS)
 -- Đơn hàng 1: Khách hàng Nguyễn Văn An mua 2 vé AI Bootcamp (CONFIRMED)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-001', 'usr-customer-01', 598000.00, 'CONFIRMED', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-001', 'usr-customer-01', 598000.00, 'CONFIRMED', NOW() - INTERVAL '3 days' + INTERVAL '15 minutes', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)
@@ -164,8 +166,8 @@ ON CONFLICT (id) DO NOTHING;
 
 
 -- Đơn hàng 2: Trần Thị Bích mua vé Đêm nhạc Indie (CONFIRMED & ĐÃ CHECK-IN TẠI QUẦY)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-002', 'usr-customer-02', 250000.00, 'CONFIRMED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-002', 'usr-customer-02', 250000.00, 'CONFIRMED', NOW() - INTERVAL '2 days' + INTERVAL '15 minutes', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)
@@ -182,8 +184,8 @@ ON CONFLICT (id) DO NOTHING;
 
 
 -- Đơn hàng 3: Lê Quang Cường đặt vé chạy Trail Đà Lạt đang chờ chuyển khoản (PENDING_PAYMENT cho Admin đối soát)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-003', 'usr-customer-03', 650000.00, 'PENDING_PAYMENT', NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '30 minutes')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-003', 'usr-customer-03', 650000.00, 'PENDING_PAYMENT', NOW() - INTERVAL '30 minutes' + INTERVAL '15 minutes', NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '30 minutes')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)

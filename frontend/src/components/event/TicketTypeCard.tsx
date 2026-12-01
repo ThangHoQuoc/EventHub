@@ -1,5 +1,5 @@
 import type { TicketType } from "../../types/ticket";
-import { formatCurrency } from "../../utils/format";
+import { formatTicketPrice } from "../../utils/format";
 import { Badge } from "../ui/Badge";
 
 type TicketTypeCardProps = {
@@ -25,7 +25,7 @@ export function TicketTypeCard({ ticketType, selected, onSelect, disabled }: Tic
         <small>{ticketType.description}</small>
       </span>
       <span className="ticket-price">
-        {formatCurrency(ticketType.price)}
+        {formatTicketPrice(ticketType.price)}
         <Badge tone={ticketType.status === "LOW_STOCK" ? "warning" : isSoldOut ? "muted" : "success"}>
           {isSoldOut ? "Hết vé" : `Còn ${ticketType.availableQuantity}`}
         </Badge>

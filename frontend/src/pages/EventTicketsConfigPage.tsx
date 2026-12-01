@@ -6,7 +6,7 @@ import { LineIcon } from "../components/ui/LineIcon";
 import { createTicketTypeApi, deleteTicketTypeApi, getEventApi, updateTicketTypeApi } from "../api/organizer";
 import { getEventTicketTypes, type TicketTypeDto } from "../api/events";
 import { useApiResource } from "../hooks/useApiResource";
-import { formatCurrency, formatDate } from "../utils/format";
+import { formatTicketPrice, formatDate } from "../utils/format";
 
 export function EventTicketsConfigPage() {
   const { id } = useParams();
@@ -35,8 +35,8 @@ export function EventTicketsConfigPage() {
       quantity: Number(form.get("quantity")),
     };
 
-    if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || payload.price <= 0) {
-      setError("Giá vé phải lớn hơn 0 và số lượng phát hành là số nguyên dương.");
+    if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || !Number.isFinite(payload.price) || payload.price < 0) {
+      setError("Giá vé không được âm (nhập 0 cho vé miễn phí) và số lượng phát hành là số nguyên dương.");
       return;
     }
 
@@ -230,7 +230,7 @@ export function EventTicketsConfigPage() {
                           </p>
                         </div>
                         <span className="eh-ticket-type-price">
-                          {formatCurrency(ticket.price)}
+                          {formatTicketPrice(ticket.price)}
                         </span>
                       </div>
 
@@ -321,11 +321,11 @@ export function EventTicketsConfigPage() {
                   </div>
 
                   <div className="ev-form-group">
-                    <label htmlFor="ticket-price">Giá vé (VNĐ) *</label>
+                    <label htmlFor="ticket-price">Giá vé (VNĐ, 0 = miễn phí) *</label>
                     <input
                       defaultValue={editing?.price ?? ""}
                       id="ticket-price"
-                      min="0.01"
+                      min="0"
                       name="price"
                       placeholder="150000"
                       required
