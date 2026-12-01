@@ -1,0 +1,48 @@
+# Render Blueprint cho bản demo công khai (mục 5.2). Xem docs/deployment/demo.md.
+# Một instance backend + PostgreSQL. Khóa phân tán và cache Redis để tắt vì chỉ có một instance
+# (khóa trong bộ nhớ là đủ); bật EVENTHUB_REDIS_ENABLED khi chạy từ hai instance trở lên.
+databases:
+  - name: eventhub-demo-db
+    databaseName: eventhub_demo
+    plan: free
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: eventhub-demo-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: demo
+      - key: DB_HOST
+        fromDatabase: { name: eventhub-demo-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: eventhub-demo-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: eventhub-demo-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: eventhub-demo-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: eventhub-demo-db, property: password }
+      # Render tự sinh giá trị ngẫu nhiên; không có secret nào trong repo.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TICKET_QR_SECRET
+        generateValue: true
+      # Nhập tay trên Render (sync: false): bcrypt của mật khẩu demo, khóa VNPay sandbox, URL frontend.
+      - key: DEMO_PASSWORD_HASH
+        sync: false
+      - key: VNPAY_TMN_CODE
+        sync: false
+      - key: VNPAY_HASH_SECRET
+        sync: false
+      - key: VNPAY_RETURN_URL
+        sync: false
+      - key: APP_FRONTEND_URL
+        sync: false
+      - key: EVENTHUB_REDIS_ENABLED
+        value: "false"

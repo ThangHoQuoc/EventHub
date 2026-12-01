@@ -1,0 +1,21 @@
+{
+  "event_id": "05a26059-0e48-4d65-bb5e-14b21856558d",
+  "checked_at": "2026-12-01T17:08:10.186976+00:00",
+  "ticket_types": [
+    {
+      "id": "86fd9834-15ae-47fd-ab08-db57621dc18c",
+      "name": "Standard",
+      "quantity": 100,
+      "sold_quantity": 100,
+      "offered_quantity": 0,
+      "held_or_paid_in_bookings": 100,
+      "active_bookings": 100,
+      "distinct_customers": 100,
+      "oversold": 0,
+      "drift": 0
+    }
+  ],
+  "total_oversold": 0,
+  "total_drift": 0,
+  "ok": true
+}
