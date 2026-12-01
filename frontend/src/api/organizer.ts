@@ -10,6 +10,8 @@ export interface CreateEventPayload {
   location: string;
   startAt: string;
   endAt: string;
+  /** 1 đến 100; bỏ trống thì backend dùng mặc định 10. */
+  maxTicketsPerCustomer?: number;
 }
 
 export interface CreateTicketTypePayload {

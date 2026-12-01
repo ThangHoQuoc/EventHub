@@ -47,6 +47,13 @@ public class Event extends BaseEntity {
     @JoinColumn(name = "organizer_id", nullable = false)
     User organizer;
 
+    /** Tối đa số vé một khách được giữ/mua cho sự kiện này (đơn chờ thanh toán + đã xác nhận). */
+    @Builder.Default
+    @Column(name = "max_tickets_per_customer", nullable = false)
+    Integer maxTicketsPerCustomer = DEFAULT_MAX_TICKETS_PER_CUSTOMER;
+
+    public static final int DEFAULT_MAX_TICKETS_PER_CUSTOMER = 10;
+
     @OneToMany(mappedBy = "event")
     private List<TicketType> ticketTypes;
 }

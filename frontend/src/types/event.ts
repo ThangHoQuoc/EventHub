@@ -24,6 +24,8 @@ export type Event = {
   ticketAvailability: TicketAvailability;
   matchScore?: number;
   matchReason?: string;
+  /** Tối đa vé mỗi khách cho sự kiện; không có thì backend dùng mặc định. */
+  maxTicketsPerCustomer?: number;
 };
 
 export type EventMatchPreferences = {

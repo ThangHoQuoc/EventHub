@@ -11,6 +11,7 @@ import { formatCurrency, formatDateTime } from "../utils/format";
 import { LineIcon } from "../components/ui/LineIcon";
 import { TermsModal } from "../components/checkout/TermsModal";
 import { REFUND_POLICY_SHORT } from "../content/refundPolicy";
+import { bookingErrorMessage } from "../utils/bookingErrors";
 
 export function CheckoutPage() {
   const [params] = useSearchParams();
@@ -66,11 +67,7 @@ export function CheckoutPage() {
       const next = booking.status === "CONFIRMED" ? "/payment/result" : "/payment";
       navigate(`${next}?bookingId=${encodeURIComponent(booking.id)}`, { replace: true });
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Chưa thể tạo đơn đặt vé. Vui lòng kiểm tra mục Đơn hàng hoặc thử lại."
-      );
+      setError(bookingErrorMessage(err, "Chưa thể tạo đơn đặt vé. Vui lòng kiểm tra mục Đơn hàng hoặc thử lại."));
       submitting.current = false;
       setBusy(false);
     }

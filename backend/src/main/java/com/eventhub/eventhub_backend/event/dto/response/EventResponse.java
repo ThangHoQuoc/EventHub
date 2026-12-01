@@ -34,6 +34,8 @@ public class EventResponse {
 
     String organizerId;
 
+    Integer maxTicketsPerCustomer;
+
     Instant createdAt;
 
     Instant updatedAt;

@@ -48,6 +48,7 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
   );
   const [startAt, setStartAt] = useState(toLocalDateTime(initial?.startAt));
   const [endAt, setEndAt] = useState(toLocalDateTime(initial?.endAt));
+  const [maxTicketsPerCustomer, setMaxTicketsPerCustomer] = useState(String(initial?.maxTicketsPerCustomer ?? 10));
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -59,6 +60,12 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
 
     if (isDraft && (!Number.isFinite(start.getTime()) || start <= new Date() || end <= start)) {
       setError("Vui lòng chọn thời gian bắt đầu trong tương lai và kết thúc sau thời gian bắt đầu.");
+      return;
+    }
+
+    const limit = Number(maxTicketsPerCustomer);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      setError("Số vé tối đa mỗi khách phải là số nguyên từ 1 đến 100.");
       return;
     }
 
@@ -74,6 +81,7 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
         thumbnailUrl: isDraft ? thumbnailUrl.trim() : initial?.thumbnailUrl,
         startAt: start.toISOString(),
         endAt: end.toISOString(),
+        maxTicketsPerCustomer: limit,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Chưa thể lưu sự kiện.");
@@ -126,6 +134,22 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
               required
               value={location}
             />
+          </div>
+
+          <div className="ev-form-group">
+            <label htmlFor="event-max-tickets">Số vé tối đa mỗi khách *</label>
+            <input
+              id="event-max-tickets"
+              max={100}
+              min={1}
+              name="maxTicketsPerCustomer"
+              onChange={(e) => setMaxTicketsPerCustomer(e.target.value)}
+              required
+              step={1}
+              type="number"
+              value={maxTicketsPerCustomer}
+            />
+            <small>Tính cả vé đang giữ và đã mua. Chống một tài khoản gom hết vé, nhất là vé miễn phí.</small>
           </div>
 
           {isDraft && (

@@ -15,6 +15,7 @@ import {
 import { useApiResource } from "../hooks/useApiResource";
 import { canActOnOffer, entryStatusLabel, offerStatusLabel } from "../utils/waitlistState";
 import { formatDateTime } from "../utils/format";
+import { bookingErrorMessage } from "../utils/bookingErrors";
 
 export function MyWaitlistPage() {
   const navigate = useNavigate();
@@ -65,7 +66,7 @@ export function MyWaitlistPage() {
         setMessage("Đã bỏ qua lời mời mua vé thành công.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xử lý lời mời.");
+      setError(bookingErrorMessage(err, "Không thể xử lý lời mời."));
       offers.reload();
       entries.reload();
     } finally {

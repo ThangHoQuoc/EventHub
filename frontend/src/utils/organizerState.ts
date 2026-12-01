@@ -2,7 +2,13 @@ import type { EventDto } from "../api/events";
 import type { CreateEventPayload } from "../api/organizer";
 
 export function eventUpdatePayload(event: EventDto, form: CreateEventPayload): Partial<CreateEventPayload> {
-  if (event.status === "PUBLISHED") return { title:form.title, description:form.description, location:form.location };
+  if (event.status === "PUBLISHED") {
+    // Giới hạn vé/khách chỉnh được cả khi đang bán (áp dụng cho đơn mới).
+    return {
+      title:form.title, description:form.description, location:form.location,
+      ...(form.maxTicketsPerCustomer !== undefined ? { maxTicketsPerCustomer:form.maxTicketsPerCustomer } : {}),
+    };
+  }
   if (event.status !== "DRAFT") throw new Error("Sự kiện đã đóng và không thể chỉnh sửa.");
   return form;
 }

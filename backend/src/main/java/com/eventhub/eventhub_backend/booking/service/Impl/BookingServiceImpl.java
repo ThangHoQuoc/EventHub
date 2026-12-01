@@ -12,6 +12,7 @@ import com.eventhub.eventhub_backend.booking.repository.BookingRepository;
 import com.eventhub.eventhub_backend.booking.service.BookingService;
 import com.eventhub.eventhub_backend.common.exception.AppException;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
+import com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
 import com.eventhub.eventhub_backend.event.entity.Event;
 import com.eventhub.eventhub_backend.event.entity.EventStatus;
@@ -55,6 +56,18 @@ public class BookingServiceImpl implements BookingService {
     private final ApplicationEventPublisher eventPublisher;
     private final TicketService ticketService;
     private final EmailService emailService;
+    private final RateLimiterService rateLimiter;
+
+    /** Số lần tạo đơn tối đa mỗi khách trong một phút. */
+    @Value("${eventhub.booking.rate-limit-per-minute:10}")
+    private int createRateLimitPerMinute = 10;
+
+    /** Để hết hạn từ chừng này đơn trong 24 giờ thì tạm không cho đặt tiếp. */
+    @Value("${eventhub.booking.max-expired-per-day:3}")
+    private int maxExpiredPerDay = 3;
+
+    private static final List<BookingStatus> ACTIVE_STATUSES =
+            List.of(BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED);
 
     /** Thời gian giữ chỗ cho một đơn chờ thanh toán. */
     @Value("${eventhub.booking.hold-duration:PT15M}")
@@ -71,9 +84,20 @@ public class BookingServiceImpl implements BookingService {
         }
 
         String customerId = currentUserService.getCurrentUserId();
-        User customer = userRepository.findById(customerId).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-
         Map<String, Integer> requestedQuantities = aggregateRequestedQuantities(request.getItems());
+
+        if (!rateLimiter.tryAcquire("booking-create:" + customerId, createRateLimitPerMinute, Duration.ofMinutes(1))) {
+            throw new AppException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+
+        // Khóa dòng khách hàng: các lần đặt vé song song của cùng một khách chạy lần lượt,
+        // nên kiểm tra giới hạn bên dưới không bị vượt. Thứ tự khóa: User → TicketType.
+        User customer = userRepository.findByIdForUpdate(customerId).orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        Instant now = Instant.now();
+        if (bookingRepository.countByCustomerAndStatusSince(customerId, BookingStatus.EXPIRED, now.minus(Duration.ofHours(24))) >= maxExpiredPerDay) {
+            throw new AppException(ErrorCode.BOOKING_TEMPORARILY_BLOCKED);
+        }
 
         Booking booking = Booking.builder().customer(customer).status(BookingStatus.PENDING_PAYMENT).totalAmount(BigDecimal.ZERO).build();
 
@@ -111,9 +135,11 @@ public class BookingServiceImpl implements BookingService {
             totalAmount = totalAmount.add(subtotal);
         }
 
+        enforceCustomerLimits(customerId, eventId, ticketTypes.values().iterator().next().getEvent(), requestedQuantities);
+
         booking.setItems(items);
         booking.setTotalAmount(totalAmount);
-        booking.setHoldExpiresAt(Instant.now().plus(holdDuration));
+        booking.setHoldExpiresAt(now.plus(holdDuration));
 
         reserveInventory(requestedQuantities);
         Booking savedBooking = bookingRepository.save(booking);
@@ -203,6 +229,20 @@ public class BookingServiceImpl implements BookingService {
         }
 
         return expiredBookings.size();
+    }
+
+    /** Một đơn chờ thanh toán mỗi sự kiện, và tổng vé (đang giữ + đã mua) không vượt giới hạn của sự kiện. */
+    private void enforceCustomerLimits(String customerId, String eventId, Event event, Map<String, Integer> requestedQuantities) {
+        if (bookingRepository.countByCustomerAndEventAndStatus(customerId, eventId, BookingStatus.PENDING_PAYMENT) > 0) {
+            throw new AppException(ErrorCode.PENDING_BOOKING_EXISTS);
+        }
+        int limit = event.getMaxTicketsPerCustomer() == null
+                ? Event.DEFAULT_MAX_TICKETS_PER_CUSTOMER : event.getMaxTicketsPerCustomer();
+        long requested = requestedQuantities.values().stream().mapToLong(Integer::longValue).sum();
+        long held = bookingRepository.sumQuantityByCustomerAndEvent(customerId, eventId, ACTIVE_STATUSES);
+        if (held + requested > limit) {
+            throw new AppException(ErrorCode.TICKET_LIMIT_EXCEEDED);
+        }
     }
 
     private Map<String, Integer> aggregateRequestedQuantities(List<BookingItemRequest> items) {

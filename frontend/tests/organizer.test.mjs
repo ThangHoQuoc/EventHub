@@ -5,6 +5,9 @@ const form={title:'Updated',description:'Description',location:'Huế',thumbnail
 test('published event updates exclude dates, thumbnail and category rejected or ignored by backend', () => {
   assert.deepEqual(eventUpdatePayload({status:'PUBLISHED'},form),{title:'Updated',description:'Description',location:'Huế'});
 });
+test('published event updates keep the per-customer ticket limit', () => {
+  assert.equal(eventUpdatePayload({status:'PUBLISHED'},{...form,maxTicketsPerCustomer:4}).maxTicketsPerCustomer,4);
+});
 test('closed events cannot be submitted for update', () => {
   assert.throws(() => eventUpdatePayload({status:'COMPLETED'},form));
   assert.throws(() => eventUpdatePayload({status:'CANCELLED'},form));

@@ -56,7 +56,8 @@ class BookingServiceImplTest {
             currentUserService,
             mock(org.springframework.context.ApplicationEventPublisher.class),
             ticketService,
-            emailService
+            emailService,
+            mock(com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService.class, invocation -> true)
     );
 
     @Test
@@ -72,7 +73,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.reserveAvailableQuantity("ticket-type-1", 2)).thenReturn(1);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> {
@@ -107,7 +108,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-free")).thenReturn(Optional.of(free));
         when(ticketTypeRepository.reserveAvailableQuantity("ticket-type-free", 2)).thenReturn(1);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> {
@@ -133,7 +134,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.reserveAvailableQuantity("ticket-type-1", 2)).thenReturn(1);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -171,7 +172,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
 
         assertThatThrownBy(() -> bookingService.createBooking(request))
@@ -190,7 +191,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
 
         assertThatThrownBy(() -> bookingService.createBooking(request))
@@ -209,7 +210,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.reserveAvailableQuantity("ticket-type-1", 2)).thenReturn(0);
 
@@ -238,7 +239,7 @@ class BookingServiceImplTest {
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
-        when(userRepository.findById("customer-1")).thenReturn(Optional.of(customer));
+        when(userRepository.findByIdForUpdate("customer-1")).thenReturn(Optional.of(customer));
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.findById("ticket-type-2")).thenReturn(Optional.of(standard));
 
