@@ -15,7 +15,22 @@ EventHub gồm backend Java/Spring Boot và frontend React/TypeScript, phục v�
 
 [Demo giao diện](https://event-hub-sooty-seven.vercel.app) · [Kiến trúc](docs/architecture/architecture-overview.md) · [API](docs/api/endpoint-catalog.md) · [Tài liệu](docs/README.md)
 
-Demo giao diện phụ thuộc backend và cấu hình tích hợp của môi trường triển khai.
+Demo giao diện phụ thuộc backend và cấu hình tích hợp của môi trường triển khai. Cấu hình bản demo đầy đủ (backend + DB + tài khoản 3 vai trò + reset hằng đêm) và luồng thử 3 phút nằm trong [docs/deployment/demo.md](docs/deployment/demo.md).
+
+![Luồng chính: khách đặt vé miễn phí, mở vé QR, nhân viên soát vé check-in, quét lần hai bị báo đã dùng](docs/assets/demo-flow.gif)
+
+*Luồng chính trong 30 giây, quay trên profile `demo` (khách đặt vé, mở vé QR, nhân viên check-in, quét lần hai bị từ chối). Ảnh bìa sự kiện trống vì môi trường quay không tải được ảnh ngoài.*
+
+## Điểm nổi bật, kèm bằng chứng
+
+| Điều hệ thống đảm bảo | Cách làm | Bằng chứng trong repo |
+| --- | --- | --- |
+| Không bán vượt khi nhiều người tranh vé cuối | Cập nhật có điều kiện + khóa hàng PostgreSQL, thứ tự khóa cố định ([ADR-007](docs/decisions/ADR-007-db-row-locks-over-redis-locks.md)) | Load test k6: **1.000 khách đồng thời tranh 100 vé, đối chiếu DB 0 vé bán vượt, 0 lỗi 5xx** ([kết quả và điều kiện đo](load-test/results/README.md)); test đồng thời trên Postgres thật trong CI |
+| Không có khách bị trừ tiền mà không có vé | `PaymentAttempt` idempotent theo `txnRef`, IPN xử lý lặp an toàn, thanh toán trễ được xác nhận lại hoặc tự hoàn tiền, job đối soát `querydr` mỗi 5 phút | `VnpayPaymentFlowTest`, `ReconciliationRefundCancellationFlowTest` |
+| Hoàn tiền và hủy sự kiện có kiểm soát | State machine hoàn tiền, chính sách hoàn chụp vào đơn lúc mua, hủy sự kiện đã có đơn trả tiền phải chờ admin duyệt | `RefundRulesTest`, `ReconciliationRefundCancellationFlowTest` |
+| Email không mất, không gửi cho giao dịch đã rollback | Transactional outbox ([ADR-008](docs/decisions/ADR-008-transactional-email-outbox.md)) | `OutboxDispatcherTest` |
+| Vé không làm giả được | QR ký HMAC có phiên bản, check-in theo sự kiện với nhân viên soát vé riêng ([ADR-009](docs/decisions/ADR-009-hmac-signed-versioned-ticket-qr.md)) | `TicketQrSignerTest`, `CheckInFlowTest` |
+| Hàng chờ công bằng | Lời mời giữ chỗ thật, người mua thường nhường cho người đang chờ, khung giờ bán ([ADR-006](docs/decisions/ADR-006-waitlist-runtime-and-offer-transitions.md)) | `WaitlistConcurrencyTest` |
 
 ## Khám phá dự án trong 5 phút
 
@@ -39,22 +54,20 @@ EventHub/
 
 | Vai trò | Luồng chính trong source |
 | --- | --- |
-| Khách hàng | Đăng ký/đăng nhập, khám phá sự kiện, đặt vé, theo dõi đơn, xem QR, tham gia waitlist và nhận offer |
-| Nhà tổ chức | Tạo và quản lý sự kiện, cấu hình loại vé, công bố/hủy sự kiện, xem thống kê và check-in |
-| Quản trị viên | Quản lý trạng thái tài khoản, xem thống kê và xác nhận thanh toán thủ công |
+| Khách hàng | Đăng ký/đăng nhập, khám phá sự kiện, gợi ý bằng câu tự nhiên (EventMatch), đặt vé (có vé miễn phí), thanh toán VNPay, xem vé QR và cấp lại QR, yêu cầu hoàn vé, tham gia/rời hàng chờ và nhận lời mời |
+| Nhà tổ chức | Tạo sự kiện, cấu hình loại vé (giờ mở/đóng bán, tạm dừng, ẩn, sửa sau khi xuất bản), chính sách hoàn tiền, xuất bản/hủy sự kiện, mời nhân viên soát vé, check-in, dashboard tách vé đã trả/đang giữ/đã check-in/đã hoàn |
+| Nhân viên soát vé | Quét QR hoặc nhập mã vé tại cổng của sự kiện được mời, hoàn tác lượt quét nhầm |
+| Quản trị viên | Quản lý tài khoản, duyệt hoàn tiền và hủy sự kiện, báo cáo đối soát thanh toán, xác nhận thanh toán thủ công có lý do và nhật ký, thống kê doanh thu ròng của sàn |
 
-Backend có tích hợp tạo URL thanh toán VNPay, callback/IPN và gửi email vé/lời mời. Việc sử dụng phụ thuộc cấu hình của môi trường; code tích hợp không đồng nghĩa đã nghiệm thu với nhà cung cấp.
+## Quyết định thiết kế
 
-## Những bài toán kỹ thuật chính
+- [ADR-007](docs/decisions/ADR-007-db-row-locks-over-redis-locks.md): khóa hàng PostgreSQL là nguồn sự thật cho tồn kho; Redis chỉ cho khóa scheduler, rate limit và cache.
+- [ADR-008](docs/decisions/ADR-008-transactional-email-outbox.md): gửi email qua transactional outbox, at-least-once.
+- [ADR-009](docs/decisions/ADR-009-hmac-signed-versioned-ticket-qr.md): QR vé ký HMAC có phiên bản.
+- [ADR-010](docs/decisions/ADR-010-gemini-extraction-only.md): Gemini chỉ trích xuất sở thích, backend tự xếp hạng, có fallback.
+- [ADR-005](docs/decisions/ADR-005-booking-and-checkin-concurrency.md), [ADR-006](docs/decisions/ADR-006-waitlist-runtime-and-offer-transitions.md): tuần tự hóa chuyển trạng thái booking, check-in và hàng chờ.
 
-- **Giữ tồn kho:** cập nhật có điều kiện trong database và kiểm tra số dòng bị ảnh hưởng để từ chối yêu cầu vượt số lượng còn lại.
-- **Thứ tự truy cập dữ liệu:** xử lý các loại vé theo ID tăng dần để giảm nguy cơ deadlock khi đặt nhiều loại vé.
-- **Chuyển trạng thái:** khóa Booking/Ticket khi xác nhận, hủy hoặc check-in; tác vụ nền xử lý booking và offer hết hạn.
-- **Waitlist:** phát hành lời mời mua vé có thời hạn; kiểm tra lại tồn kho khi chấp nhận và chuyển thành booking.
-- **Phân quyền:** JWT, vai trò và kiểm tra quyền sở hữu tài nguyên ở backend.
-- **Kiểm thử cạnh tranh:** các bộ test PostgreSQL dùng transaction/connection độc lập để kiểm tra các tình huống booking, payment, check-in và waitlist.
-
-`soldQuantity` hiện bao gồm cả vé đang được giữ bởi booking chờ thanh toán. Waitlist offer chưa giữ tồn kho; việc giữ chỗ diễn ra khi tạo booking. Xem [ADR về tồn kho](docs/decisions/ADR-003-current-inventory-semantics.md).
+Tồn kho của một loại vé: `soldQuantity` gồm vé đã trả tiền và vé đang giữ cho đơn chờ thanh toán; `offeredQuantity` là vé đang giữ cho lời mời hàng chờ. Khách mua thường chỉ thấy `quantity - soldQuantity - offeredQuantity`.
 
 ## Công nghệ
 
@@ -73,16 +86,85 @@ Backend có tích hợp tạo URL thanh toán VNPay, callback/IPN và gửi emai
 
 ```mermaid
 flowchart LR
-    User[Khách hàng / Organizer / Admin] --> FE[React + TypeScript]
-    FE --> API[Spring MVC + Spring Security]
-    API --> Service[Nghiệp vụ + Transaction]
-    Service --> DB[(PostgreSQL)]
-    Service --> Payment[VNPay]
-    Service --> Mail[SMTP]
-    Jobs[Scheduler] --> Service
+    User[Khách / Organizer / Nhân viên / Admin] --> FE[React + TypeScript<br/>Vercel]
+    FE -->|REST + JWT| API[Spring MVC + Security]
+    API --> Service[Nghiệp vụ trong transaction<br/>khóa hàng, thứ tự khóa cố định]
+    Service --> DB[(PostgreSQL<br/>Flyway)]
+    Service -->|ghi cùng transaction| Outbox[(outbox_messages)]
+    VNPay[VNPay] -->|IPN / return| API
+    Service -->|tạo link, ngoài transaction| VNPay
+    Service -->|trích xuất sở thích, timeout 8s| Gemini[Gemini]
+    subgraph Jobs[Job nền, một instance nhờ khóa scheduler]
+        J1[Hết hạn giữ chỗ / lời mời]
+        J2[Đối soát querydr]
+        J3[Hoàn tiền qua VNPay]
+        J4[Xử lý hủy sự kiện]
+        J5[Gửi email outbox]
+    end
+    Jobs --> Service
+    J2 --> VNPay
+    J3 --> VNPay
+    J5 --> Mail[SMTP]
+    Service -.tùy chọn khi nhiều instance.-> Redis[(Redis<br/>khóa scheduler, rate limit, cache)]
 ```
 
 Backend tổ chức theo module nghiệp vụ, mỗi module có controller, DTO, service và repository. [Module index](docs/architecture/module-index.md) giúp lần theo source; [các luồng chính](docs/architecture/major-flows.md) giải thích tương tác giữa module.
+
+## Vòng đời trạng thái
+
+**Booking**
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_PAYMENT: đặt vé có phí (giữ chỗ)
+    [*] --> CONFIRMED: vé miễn phí
+    PENDING_PAYMENT --> CONFIRMED: thanh toán thành công
+    PENDING_PAYMENT --> CANCELLED: khách hủy / sự kiện bị hủy
+    PENDING_PAYMENT --> EXPIRED: hết hạn giữ chỗ
+    EXPIRED --> CONFIRMED: tiền về trễ, còn vé
+    CANCELLED --> CONFIRMED: tiền về trễ, còn vé
+    CONFIRMED --> REFUNDED: duyệt hoàn tiền / sự kiện bị hủy
+    CONFIRMED --> CANCELLED: hủy sự kiện (vé miễn phí)
+```
+
+**PaymentAttempt** (một lần gửi sang cổng)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: tạo link VNPay
+    PENDING --> SUCCESS: IPN / querydr báo đã trả, đơn còn giữ chỗ
+    PENDING --> FAILED: cổng báo thất bại
+    PENDING --> EXPIRED: đơn hết hạn giữ chỗ
+    EXPIRED --> SUCCESS_LATE: tiền về trễ, giữ lại được chỗ
+    EXPIRED --> REFUND_REQUIRED: tiền về trễ, hết vé hoặc hết giờ bán
+    REFUND_REQUIRED --> [*]: kèm một Refund tự động
+```
+
+**Refund**
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED: khách yêu cầu (theo chính sách)
+    [*] --> APPROVED: hoàn bắt buộc (hủy sự kiện, tiền về trễ)
+    REQUESTED --> APPROVED: admin duyệt
+    REQUESTED --> REJECTED: admin từ chối
+    APPROVED --> PROCESSING: job gọi API hoàn của VNPay
+    APPROVED --> SUCCEEDED: hoàn tay
+    PROCESSING --> SUCCEEDED
+    PROCESSING --> FAILED: lỗi cổng / quá số lần thử
+    FAILED --> APPROVED: admin thử lại
+    FAILED --> SUCCEEDED: admin xác nhận đã hoàn tay
+```
+
+**Ticket**
+
+```mermaid
+stateDiagram-v2
+    [*] --> VALID: đơn được xác nhận
+    VALID --> USED: quét QR / nhập mã tại cổng
+    USED --> VALID: hoàn tác trong thời gian cho phép
+    VALID --> CANCELLED: hoàn tiền / hủy sự kiện
+```
 
 ## Chạy local
 
@@ -143,7 +225,7 @@ Test PostgreSQL (40 test đồng thời, test migration Flyway) và test Redis t
 
 - [Kiểm chứng booking/check-in](docs/project/concurrency-verification.md)
 - [Kiểm chứng waitlist](docs/project/phase-8-verification.md)
-- [Phạm vi và cách chạy kịch bản tải](load-test/README.md)
+- [Kịch bản tải k6 và cách chạy](load-test/README.md), [kết quả đã đo](load-test/results/README.md)
 - [Workflow CI](.github/workflows/ci.yml)
 
 ## Phạm vi còn hoàn thiện
@@ -151,13 +233,11 @@ Test PostgreSQL (40 test đồng thời, test migration Flyway) và test Redis t
 <details>
 <summary>Trạng thái tích hợp và các hạng mục đang hoàn thiện</summary>
 
-
-- Đối soát payment, chính sách hủy sự kiện/hoàn tiền và xử lý kết quả thanh toán đến muộn cần nghiệm thu thêm.
+- VNPay mới chạy với sandbox. Lên production cần khóa merchant thật và đặt `VNPAY_API_URL` về API merchant thật.
+- Bản demo công khai đã có cấu hình (`render.yaml`, profile `demo`, reset hằng đêm). Việc triển khai cần tài khoản Render/Vercel/VNPay của người sở hữu: xem [docs/deployment/demo.md](docs/deployment/demo.md).
 - Trang Profile chưa nối đầy đủ các API cập nhật hồ sơ/đổi mật khẩu.
-- EventMatch dùng Gemini để trích xuất sở thích (khi có `GEMINI_API_KEY`), fallback phân tích từ khóa; xếp hạng vẫn theo luật ở backend.
-- Cần tiếp tục hoàn thiện kiểm thử E2E, cấu hình production và bằng chứng benchmark có thể tái lập.
-
-Dockerfile và `docker-compose.prod.yml` là cấu hình đóng gói hiện có. Trước triển khai public, cần rà soát profile, secret và URL nhà cung cấp theo môi trường; repository không cam kết các giá trị mặc định phù hợp production.
+- Chưa có test E2E giao diện. Các luồng chính được kiểm qua test tích hợp HTTP trên PostgreSQL.
+- Các mục tùy chọn chưa làm: đổi lịch sự kiện, duyệt organizer, phí nền tảng và quyết toán, mã ưu đãi, chuyển nhượng vé.
 
 </details>
 
