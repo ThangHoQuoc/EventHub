@@ -15,6 +15,8 @@ import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
 import com.eventhub.eventhub_backend.event.entity.Event;
+import com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntryStatus;
+import com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository;
 import com.eventhub.eventhub_backend.event.entity.EventStatus;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
@@ -57,6 +59,7 @@ public class BookingServiceImpl implements BookingService {
     private final TicketService ticketService;
     private final EmailService emailService;
     private final RateLimiterService rateLimiter;
+    private final WaitlistEntryRepository waitlistEntryRepository;
 
     /** Số lần tạo đơn tối đa mỗi khách trong một phút. */
     @Value("${eventhub.booking.rate-limit-per-minute:10}")
@@ -76,6 +79,21 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public BookingResponse createBooking(CreateBookingRequest request) {
+        return create(request, false);
+    }
+
+    /**
+     * Đặt vé từ lời mời waitlist. Phần giữ chỗ của lời mời đã được trả về kho ngay trước đó trong cùng
+     * transaction (TicketType đang bị khóa), nên đơn này lấy đúng phần đó và không bị chặn bởi quy tắc
+     * "vé nhả ra ưu tiên waitlist".
+     */
+    @Override
+    @Transactional
+    public BookingResponse createBookingFromWaitlistOffer(CreateBookingRequest request) {
+        return create(request, true);
+    }
+
+    private BookingResponse create(CreateBookingRequest request, boolean fromWaitlistOffer) {
 
         requireCustomer();
 
@@ -120,8 +138,13 @@ public class BookingServiceImpl implements BookingService {
                 throw new AppException(ErrorCode.INVALID_REQUEST);
             }
 
+            ErrorCode saleBlocked = ticketType.saleBlockedReason(now);
+            if (saleBlocked != null) {
+                throw new AppException(saleBlocked);
+            }
+
             Integer quantity = entry.getValue();
-            validateAvailableQuantity(ticketType, quantity);
+            validateAvailableQuantity(ticketType, quantity, fromWaitlistOffer);
 
             BigDecimal subtotal = ticketType.getPrice().multiply(BigDecimal.valueOf(quantity));
             BookingItem item = BookingItem.builder()
@@ -276,16 +299,19 @@ public class BookingServiceImpl implements BookingService {
         return ticketTypes;
     }
 
-    private void validateAvailableQuantity(TicketType ticketType, Integer requestedQuantity) {
+    private void validateAvailableQuantity(TicketType ticketType, Integer requestedQuantity, boolean fromWaitlistOffer) {
         if (ticketType.getQuantity() == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
 
-        int soldQuantity = ticketType.getSoldQuantity() == null ? 0 : ticketType.getSoldQuantity();
-        int availableQuantity = ticketType.getQuantity() - soldQuantity;
-
+        int availableQuantity = ticketType.publicAvailable();
         if (requestedQuantity > availableQuantity) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
+            throw new AppException(ErrorCode.NOT_ENOUGH_TICKETS);
+        }
+        // Vé vừa được nhả ra mà còn người chờ có thể nhận: để waitlist lấy trước (scheduler/listener sẽ mời ngay).
+        if (!fromWaitlistOffer && waitlistEntryRepository
+                .existsByTicketTypeIdAndStatusAndQuantityLessThanEqual(ticketType.getId(), WaitlistEntryStatus.WAITING, availableQuantity)) {
+            throw new AppException(ErrorCode.TICKETS_RESERVED_FOR_WAITLIST);
         }
     }
 
@@ -295,7 +321,7 @@ public class BookingServiceImpl implements BookingService {
             int updatedRows = ticketTypeRepository.reserveAvailableQuantity(ticketTypeId, requestedQuantity);
 
             if (updatedRows != 1) {
-                throw new AppException(ErrorCode.INVALID_REQUEST);
+                throw new AppException(ErrorCode.NOT_ENOUGH_TICKETS);
             }
         });
     }

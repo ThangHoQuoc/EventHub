@@ -44,13 +44,17 @@ class SchedulerLockTest {
         EventService events = mock(EventService.class);
         WaitlistOfferService offers = mock(WaitlistOfferService.class);
         WaitlistEntryRepository entries = mock(WaitlistEntryRepository.class);
+        com.eventhub.eventhub_backend.waitlist.service.WaitlistService waitlistService =
+                mock(com.eventhub.eventhub_backend.waitlist.service.WaitlistService.class);
+        com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypes =
+                mock(com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository.class);
 
         new EventScheduler(events, lockHeldElsewhere).completeExpiredEvents();
-        new WaitlistScheduler(offers, entries, lockHeldElsewhere).expireCreatedWaitlistOffers();
+        new WaitlistScheduler(offers, entries, lockHeldElsewhere, waitlistService, ticketTypes).expireCreatedWaitlistOffers();
         verifyNoInteractions(events, offers, entries);
 
         new EventScheduler(events, lockFree).completeExpiredEvents();
-        new WaitlistScheduler(offers, entries, lockFree).expireCreatedWaitlistOffers();
+        new WaitlistScheduler(offers, entries, lockFree, waitlistService, ticketTypes).expireCreatedWaitlistOffers();
         verify(events).completeExpiredEvents();
         verify(offers).expireCreatedOffers(any());
     }

@@ -64,4 +64,14 @@ public class WaitlistController {
 
         return ApiResponse.<WaitlistOfferResponse>builder().code(ErrorCode.SUCCESS.getCode()).message("Waitlist offer skipped successfully").result(response).build();
     }
+
+    /** Rời hàng chờ. Đang được mời thì lời mời bị bỏ và vé được mời cho người tiếp theo. */
+    @DeleteMapping("/me/waitlist/{entryId}")
+    public ApiResponse<WaitlistEntryResponse> leaveWaitlist(@PathVariable String entryId) {
+        return ApiResponse.<WaitlistEntryResponse>builder()
+                .code(com.eventhub.eventhub_backend.common.exception.ErrorCode.SUCCESS.getCode())
+                .message("Left the waitlist")
+                .result(waitlistService.leaveWaitlist(entryId))
+                .build();
+    }
 }

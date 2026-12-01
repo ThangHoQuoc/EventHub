@@ -65,4 +65,15 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
 
     @Query("select count(distinct b.id) from Booking b join b.items i where i.ticketType.event.id = :eventId and b.status = :status")
     long countByEventAndStatus(@Param("eventId") String eventId, @Param("status") BookingStatus status);
+
+    /** Số vé theo loại vé của một sự kiện, theo trạng thái đơn: [ticketTypeId, sum(quantity)]. */
+    @Query("select i.ticketType.id, coalesce(sum(i.quantity), 0) from BookingItem i "
+            + "where i.ticketType.event.id = :eventId and i.booking.status = :status group by i.ticketType.id")
+    List<Object[]> sumQuantityByTicketType(@Param("eventId") String eventId, @Param("status") BookingStatus status);
+
+    @Query("select coalesce(sum(i.quantity), 0) from BookingItem i where i.booking.status = :status")
+    long sumQuantityByStatus(@Param("status") BookingStatus status);
+
+    @Query("select coalesce(sum(i.quantity), 0) from BookingItem i where i.ticketType.event.id = :eventId and i.booking.status = :status")
+    long sumQuantityByEventAndStatus(@Param("eventId") String eventId, @Param("status") BookingStatus status);
 }

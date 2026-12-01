@@ -18,6 +18,10 @@ public interface WaitlistOfferRepository extends JpaRepository<WaitlistOffer, St
 
     boolean existsByWaitlistEntryIdAndStatus(String waitlistEntryId, WaitlistOfferStatus status);
 
+    Optional<WaitlistOffer> findFirstByWaitlistEntryIdAndStatus(String waitlistEntryId, WaitlistOfferStatus status);
+
+    List<WaitlistOffer> findByTicketTypeIdAndStatus(String ticketTypeId, WaitlistOfferStatus status);
+
     Page<WaitlistOffer> findByWaitlistEntryCustomerId(String customerId, Pageable pageable);
 
     @Query("select o.ticketType.id from WaitlistOffer o where o.id = :id")

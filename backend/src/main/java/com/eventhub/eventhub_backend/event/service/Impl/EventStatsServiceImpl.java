@@ -27,7 +27,11 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import com.eventhub.eventhub_backend.refund.entity.RefundReason;
+import com.eventhub.eventhub_backend.refund.entity.RefundStatus;
 
 @Service
 @RequiredArgsConstructor
@@ -39,6 +43,7 @@ public class EventStatsServiceImpl implements EventStatsService {
     TicketTypeRepository ticketTypeRepository;
     TicketRepository ticketRepository;
     WaitlistEntryRepository waitlistEntryRepository;
+    com.eventhub.eventhub_backend.refund.repository.RefundRepository refundRepository;
     CurrentUserService currentUserService;
 
     @Override
@@ -53,25 +58,35 @@ public class EventStatsServiceImpl implements EventStatsService {
 
         validateOrganizerOrAdmin(event);
 
-        BigDecimal totalRevenue = bookingRepository.sumRevenueByEventIdAndBookingStatus(eventId, BookingStatus.CONFIRMED);
-        if (totalRevenue == null) {
-            totalRevenue = BigDecimal.ZERO;
-        }
+        // Tách rõ đang giữ / đã thanh toán / đã check-in / đã hoàn (mục 4.5): soldQuantity trên TicketType gồm cả
+        // vé đang giữ cho đơn chờ thanh toán nên không dùng làm "đã bán".
+        Map<String, Long> paid = toMap(bookingRepository.sumQuantityByTicketType(eventId, BookingStatus.CONFIRMED));
+        Map<String, Long> held = toMap(bookingRepository.sumQuantityByTicketType(eventId, BookingStatus.PENDING_PAYMENT));
+        Map<String, Long> refunded = toMap(bookingRepository.sumQuantityByTicketType(eventId, BookingStatus.REFUNDED));
+        Map<String, Long> checkedIn = toMap(ticketRepository.countByTicketTypeForEvent(eventId, TicketStatus.USED));
+
+        BigDecimal gross = nz(bookingRepository.sumRevenueByEventIdAndBookingStatus(eventId, BookingStatus.CONFIRMED))
+                .add(nz(bookingRepository.sumRevenueByEventIdAndBookingStatus(eventId, BookingStatus.REFUNDED)));
+        BigDecimal refundedAmount = nz(refundRepository.sumAmountForEvent(eventId, REFUND_COUNTED, REFUND_OF_TICKET_PRICE));
 
         List<TicketType> ticketTypes = ticketTypeRepository.findByEventId(eventId);
         List<TicketTypeStatsDto> ticketTypeDtos = new ArrayList<>();
 
-        long totalCapacity = 0;
-        long totalSold = 0;
+        long totalCapacity = 0, totalSold = 0, totalHeld = 0, totalOffered = 0, totalRefunded = 0;
 
         for (TicketType tt : ticketTypes) {
             int qty = tt.getQuantity() != null ? tt.getQuantity() : 0;
-            int sold = tt.getSoldQuantity() != null ? tt.getSoldQuantity() : 0;
-            int available = Math.max(0, qty - sold);
-            double occupancy = qty > 0 ? BigDecimal.valueOf((double) sold * 100 / qty).setScale(1, RoundingMode.HALF_UP).doubleValue() : 0.0;
+            int sold = paid.getOrDefault(tt.getId(), 0L).intValue();
+            int holding = held.getOrDefault(tt.getId(), 0L).intValue();
+            int offered = tt.getOfferedQuantity() != null ? tt.getOfferedQuantity() : 0;
+            int refundedQty = refunded.getOrDefault(tt.getId(), 0L).intValue();
+            double occupancy = percent(sold, qty);
 
             totalCapacity += qty;
             totalSold += sold;
+            totalHeld += holding;
+            totalOffered += offered;
+            totalRefunded += refundedQty;
 
             ticketTypeDtos.add(TicketTypeStatsDto.builder()
                     .ticketTypeId(tt.getId())
@@ -79,14 +94,14 @@ public class EventStatsServiceImpl implements EventStatsService {
                     .price(tt.getPrice())
                     .quantity(qty)
                     .soldQuantity(sold)
-                    .availableQuantity(available)
+                    .heldQuantity(holding)
+                    .offeredQuantity(offered)
+                    .checkedInQuantity(checkedIn.getOrDefault(tt.getId(), 0L).intValue())
+                    .refundedQuantity(refundedQty)
+                    .availableQuantity(tt.publicAvailable())
                     .occupancyRate(occupancy)
                     .build());
         }
-
-        double overallOccupancy = totalCapacity > 0
-                ? BigDecimal.valueOf((double) totalSold * 100 / totalCapacity).setScale(1, RoundingMode.HALF_UP).doubleValue()
-                : 0.0;
 
         long checkedInTickets = ticketRepository.countByTicketTypeEventIdAndStatus(eventId, TicketStatus.USED);
         long waitingCount = waitlistEntryRepository.countByTicketTypeEventIdAndStatus(eventId, WaitlistEntryStatus.WAITING);
@@ -95,14 +110,41 @@ public class EventStatsServiceImpl implements EventStatsService {
                 .eventId(event.getId())
                 .title(event.getTitle())
                 .status(event.getStatus())
-                .totalRevenue(totalRevenue)
+                .totalRevenue(gross.subtract(refundedAmount))
+                .grossRevenue(gross)
+                .refundedAmount(refundedAmount)
                 .totalCapacity(totalCapacity)
                 .totalSold(totalSold)
-                .occupancyRate(overallOccupancy)
+                .totalHeld(totalHeld)
+                .totalOffered(totalOffered)
+                .totalRefunded(totalRefunded)
+                .occupancyRate(percent(totalSold, totalCapacity))
                 .checkedInTickets(checkedInTickets)
                 .waitingCount(waitingCount)
                 .ticketTypes(ticketTypeDtos)
                 .build();
+    }
+
+    /** Hoàn tiền đã chốt sẽ chi (không tính yêu cầu chờ duyệt hoặc bị từ chối). */
+    public static final List<RefundStatus> REFUND_COUNTED =
+            List.of(RefundStatus.APPROVED, RefundStatus.PROCESSING, RefundStatus.SUCCEEDED, RefundStatus.FAILED);
+    /** Hoàn trên tiền vé đã tính vào gross; hoàn thanh toán trùng/trễ không nằm trong gross. */
+    public static final List<RefundReason> REFUND_OF_TICKET_PRICE = List.of(RefundReason.CUSTOMER_REQUEST, RefundReason.EVENT_CANCELLED);
+
+    private static Map<String, Long> toMap(List<Object[]> rows) {
+        Map<String, Long> map = new HashMap<>();
+        for (Object[] row : rows) {
+            map.put((String) row[0], ((Number) row[1]).longValue());
+        }
+        return map;
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static double percent(long part, long whole) {
+        return whole > 0 ? BigDecimal.valueOf((double) part * 100 / whole).setScale(1, RoundingMode.HALF_UP).doubleValue() : 0.0;
     }
 
     private void validateOrganizerOrAdmin(Event event) {

@@ -20,6 +20,8 @@ public class WaitlistScheduler {
     private final WaitlistOfferService waitlistOfferService;
     private final WaitlistEntryRepository waitlistEntryRepository;
     private final DistributedLockService lockService;
+    private final com.eventhub.eventhub_backend.waitlist.service.WaitlistService waitlistService;
+    private final com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository;
 
     @Scheduled(fixedRate = 60000)
     public void expireCreatedWaitlistOffers() {
@@ -28,6 +30,15 @@ public class WaitlistScheduler {
 
     private void runOnce() {
         waitlistOfferService.expireCreatedOffers(Instant.now());
+        // Hết cửa sổ bán thì đóng hàng chờ: không còn bán, giữ người ta chờ là vô ích.
+        for (String typeId : ticketTypeRepository.findSaleEndedWithWaitlist(
+                java.util.List.of(WaitlistEntryStatus.WAITING, WaitlistEntryStatus.OFFERED), Instant.now())) {
+            try {
+                waitlistService.closeWaitlistForTicketType(typeId);
+            } catch (RuntimeException failure) {
+                log.warn("Closing waitlist for ticket type {} failed; will retry next run", typeId, failure);
+            }
+        }
         for (String typeId : waitlistEntryRepository.findWaitingTicketTypeIds(WaitlistEntryStatus.WAITING)) {
             try {
                 waitlistOfferService.offerAvailableEntries(typeId);

@@ -69,6 +69,22 @@ public enum ErrorCode {
 
     EVENT_CANCELLATION_INVALID_STATE(1030, "This cancellation request cannot be changed in its current status", HttpStatus.CONFLICT),
 
+    TICKET_SALE_NOT_STARTED(1031, "Ticket sales for this ticket type have not started yet", HttpStatus.BAD_REQUEST),
+
+    TICKET_SALE_ENDED(1032, "Ticket sales for this ticket type have ended", HttpStatus.BAD_REQUEST),
+
+    TICKET_SALE_PAUSED(1033, "Ticket sales for this ticket type are paused", HttpStatus.BAD_REQUEST),
+
+    EVENT_HAS_NO_TICKET_TYPES(1034, "Add at least one ticket type on sale before publishing", HttpStatus.BAD_REQUEST),
+
+    TICKETS_RESERVED_FOR_WAITLIST(1035, "Released tickets are being offered to the waitlist first", HttpStatus.CONFLICT),
+
+    NOT_ENOUGH_TICKETS(1036, "Not enough tickets left", HttpStatus.CONFLICT),
+
+    TICKET_QUANTITY_BELOW_RESERVED(1037, "Quantity cannot be lower than tickets sold, held and offered to the waitlist", HttpStatus.BAD_REQUEST),
+
+    TICKET_TYPE_IN_USE(1038, "Ticket type already has bookings; hide it or pause sales instead", HttpStatus.CONFLICT),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

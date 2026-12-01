@@ -72,6 +72,7 @@ class WaitlistConcurrencyTest {
     @Autowired WaitlistOfferService offers;
     @Autowired BookingService bookings;
     @Autowired WaitlistEntryRepository entryRepository;
+    @Autowired com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository;
     @MockitoBean BookingScheduler bookingScheduler;
     @MockitoBean EventScheduler eventScheduler;
     @MockitoBean WaitlistScheduler waitlistScheduler;
@@ -229,7 +230,7 @@ class WaitlistConcurrencyTest {
         String offerId = offered(userId, 1, expiry);
         inventory(10);
         AppException failure = assertThrows(AppException.class, () -> offers.acceptOffer(offerId));
-        assertEquals(ErrorCode.INVALID_REQUEST, failure.getErrorCode());
+        assertEquals(ErrorCode.NOT_ENOUGH_TICKETS, failure.getErrorCode());
         assertOffer(offerId, WaitlistOfferStatus.CREATED, WaitlistEntryStatus.OFFERED);
         assertEquals(0, count("Booking")); assertSold(10);
     }
@@ -403,18 +404,20 @@ class WaitlistConcurrencyTest {
         inventory(9);
         String offerId = offered(userId, 1, expiry);
         Race result = race(() -> offers.acceptOffer(offerId), this::ordinaryBooking);
-        assertSuccess(result.first()); assertFailure(result.second(), ErrorCode.INVALID_REQUEST);
+        assertSuccess(result.first()); assertFailure(result.second(), ErrorCode.NOT_ENOUGH_TICKETS);
         assertOffer(offerId, WaitlistOfferStatus.CONVERTED_TO_BOOKING, WaitlistEntryStatus.CONVERTED);
         assertEquals(1, count("Booking")); assertSold(10);
     }
 
     @Test
-    void ordinaryBookingCanWinLastSeatAndFailedAcceptKeepsOfferForRetry() throws Exception {
+    void ordinaryBookingCannotTakeSeatHeldForWaitlistOffer() throws Exception {
+        // Ghế cuối đang được giữ cho lời mời: người mua thường không lấy được, dù chạy trước.
         inventory(9);
         String offerId = offered(userId, 1, expiry);
-        Race result = race(this::ordinaryBooking, () -> offers.acceptOffer(offerId));
-        assertSuccess(result.first()); assertFailure(result.second(), ErrorCode.INVALID_REQUEST);
-        assertOffer(offerId, WaitlistOfferStatus.CREATED, WaitlistEntryStatus.OFFERED);
+        // Đơn thường bị chặn ngay khi kiểm tra tồn kho (không giữ khóa), nên không cần dựng cuộc đua.
+        assertFailure(execute(this::ordinaryBooking), ErrorCode.NOT_ENOUGH_TICKETS);
+        assertSuccess(execute(() -> offers.acceptOffer(offerId)));
+        assertOffer(offerId, WaitlistOfferStatus.CONVERTED_TO_BOOKING, WaitlistEntryStatus.CONVERTED);
         assertEquals(1, count("Booking")); assertSold(10);
     }
 
@@ -424,12 +427,60 @@ class WaitlistConcurrencyTest {
         String entryId = waiting(userId, 1, Instant.now().minusSeconds(60));
         inventory(9); // Giả lập chỗ đã trả nhưng sự kiện sau commit bị bỏ lỡ khi tiến trình dừng.
         WaitlistScheduler recoveryJob = new WaitlistScheduler(offers, entryRepository,
-                new com.eventhub.eventhub_backend.common.lock.InMemoryDistributedLockService());
+                new com.eventhub.eventhub_backend.common.lock.InMemoryDistributedLockService(), waitlist, ticketTypeRepository);
         recoveryJob.expireCreatedWaitlistOffers();
         List<WaitlistOffer> generated = activeOffers();
         assertEquals(1, generated.size()); assertEquals(entryId, generated.getFirst().getWaitlistEntry().getId());
         recoveryJob.expireCreatedWaitlistOffers();
         assertEquals(1, count("WaitlistOffer")); assertSold(9);
+    }
+
+    @Test
+    void saleWindowAndPauseBlockBooking() {
+        tx.executeWithoutResult(status -> em.find(TicketType.class, typeId).setSaleStartAt(Instant.now().plusSeconds(600)));
+        assertFailure(execute(this::ordinaryBooking), ErrorCode.TICKET_SALE_NOT_STARTED);
+        tx.executeWithoutResult(status -> {
+            TicketType type = em.find(TicketType.class, typeId);
+            type.setSaleStartAt(Instant.now().minusSeconds(1200)); type.setSaleEndAt(Instant.now().minusSeconds(60));
+        });
+        assertFailure(execute(this::ordinaryBooking), ErrorCode.TICKET_SALE_ENDED);
+        tx.executeWithoutResult(status -> {
+            TicketType type = em.find(TicketType.class, typeId); type.setSaleEndAt(null); type.setSalesPaused(true);
+        });
+        assertFailure(execute(this::ordinaryBooking), ErrorCode.TICKET_SALE_PAUSED);
+        assertEquals(0, count("Booking")); assertSold(6);
+    }
+
+    @Test
+    void ordinaryBookingYieldsToWaitingCustomerWhoFits() {
+        inventory(9);
+        waiting(otherUserId, 1, Instant.now().minusSeconds(60));
+        assertFailure(execute(this::ordinaryBooking), ErrorCode.TICKETS_RESERVED_FOR_WAITLIST);
+        assertEquals(0, count("Booking")); assertSold(9);
+    }
+
+    @Test
+    void leavingWaitlistReleasesOfferHold() {
+        inventory(9);
+        String offerId = offered(userId, 1, expiry);
+        String entryId = tx.execute(status -> em.find(WaitlistOffer.class, offerId).getWaitlistEntry().getId());
+        assertSuccess(execute(() -> waitlist.leaveWaitlist(entryId)));
+        assertOffer(offerId, WaitlistOfferStatus.SKIPPED, WaitlistEntryStatus.CANCELLED);
+        assertEquals(Integer.valueOf(0), tx.execute(status -> em.find(TicketType.class, typeId).getOfferedQuantity()));
+    }
+
+    @Test
+    void closingWaitlistWhenSalesEndExpiresEntriesAndOffers() {
+        inventory(8);
+        String offerId = offered(userId, 1, expiry);
+        String waitingId = waiting(otherUserId, 1, Instant.now().minusSeconds(30));
+        tx.executeWithoutResult(status -> em.find(TicketType.class, typeId).setSaleEndAt(Instant.now().minusSeconds(1)));
+        tx.execute(status -> waitlist.closeWaitlistForTicketType(typeId));
+        assertOffer(offerId, WaitlistOfferStatus.EXPIRED, WaitlistEntryStatus.EXPIRED);
+        tx.executeWithoutResult(status -> {
+            assertEquals(WaitlistEntryStatus.EXPIRED, em.find(WaitlistEntry.class, waitingId).getStatus());
+            assertEquals(Integer.valueOf(0), em.find(TicketType.class, typeId).getOfferedQuantity());
+        });
     }
 
     private Object ordinaryBooking() {
@@ -476,6 +527,9 @@ class WaitlistConcurrencyTest {
         String entryId = waiting(customerId, quantity, Instant.now().minusSeconds(60));
         return tx.execute(status -> {
             WaitlistEntry entry = em.find(WaitlistEntry.class, entryId); entry.setStatus(WaitlistEntryStatus.OFFERED);
+            // Lời mời giữ chỗ thật (mục 4.4): phần mời nằm trong offeredQuantity của loại vé.
+            TicketType type = entry.getTicketType();
+            type.setOfferedQuantity(type.getOfferedQuantity() + quantity);
             WaitlistOffer offer = WaitlistOffer.builder().waitlistEntry(entry).ticketType(entry.getTicketType())
                     .quantity(quantity).status(WaitlistOfferStatus.CREATED).expiresAt(expiresAt).build();
             em.persist(offer); em.flush(); return offer.getId();

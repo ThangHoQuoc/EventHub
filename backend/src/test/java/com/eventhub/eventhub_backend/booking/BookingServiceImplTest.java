@@ -57,7 +57,8 @@ class BookingServiceImplTest {
             mock(org.springframework.context.ApplicationEventPublisher.class),
             ticketService,
             emailService,
-            mock(com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService.class, invocation -> true)
+            mock(com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService.class, invocation -> true),
+            mock(com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository.class)
     );
 
     @Test
@@ -197,7 +198,7 @@ class BookingServiceImplTest {
         assertThatThrownBy(() -> bookingService.createBooking(request))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.NOT_ENOUGH_TICKETS);
 
         verify(bookingRepository, never()).save(any(Booking.class));
     }
@@ -217,7 +218,7 @@ class BookingServiceImplTest {
         assertThatThrownBy(() -> bookingService.createBooking(request))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.NOT_ENOUGH_TICKETS);
 
         verify(bookingRepository, never()).save(any(Booking.class));
     }

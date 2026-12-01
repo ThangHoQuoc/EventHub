@@ -17,7 +17,15 @@ public class TicketTypeStatsDto {
     String name;
     BigDecimal price;
     int quantity;
+    /** Đã thanh toán (đơn CONFIRMED). Không còn gồm vé đang giữ. */
     int soldQuantity;
+    /** Đang giữ cho đơn chờ thanh toán. */
+    int heldQuantity;
+    /** Đang giữ cho lời mời waitlist. */
+    int offeredQuantity;
+    int checkedInQuantity;
+    /** Đã hoàn (đơn REFUNDED). */
+    int refundedQuantity;
     int availableQuantity;
     double occupancyRate;
 }

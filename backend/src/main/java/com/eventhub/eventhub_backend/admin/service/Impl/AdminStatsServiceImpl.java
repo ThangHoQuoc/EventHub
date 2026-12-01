@@ -30,16 +30,21 @@ public class AdminStatsServiceImpl implements AdminStatsService {
     TicketTypeRepository ticketTypeRepository;
     EventRepository eventRepository;
     UserRepository userRepository;
+    com.eventhub.eventhub_backend.refund.repository.RefundRepository refundRepository;
 
     @Override
     @Transactional(readOnly = true)
     public AdminPlatformStatsResponse getPlatformStats() {
-        BigDecimal totalRevenue = bookingRepository.sumTotalAmountByStatus(BookingStatus.CONFIRMED);
-        if (totalRevenue == null) {
-            totalRevenue = BigDecimal.ZERO;
-        }
+        BigDecimal gross = nz(bookingRepository.sumTotalAmountByStatus(BookingStatus.CONFIRMED))
+                .add(nz(bookingRepository.sumTotalAmountByStatus(BookingStatus.REFUNDED)));
+        BigDecimal refundedAmount = nz(refundRepository.sumAmount(
+                com.eventhub.eventhub_backend.event.service.Impl.EventStatsServiceImpl.REFUND_COUNTED,
+                com.eventhub.eventhub_backend.event.service.Impl.EventStatsServiceImpl.REFUND_OF_TICKET_PRICE));
+        BigDecimal totalRevenue = gross.subtract(refundedAmount);
 
-        long totalTicketsSold = ticketTypeRepository.sumSoldQuantity();
+        // Đã thanh toán, không gồm vé đang giữ cho đơn chờ thanh toán.
+        long totalTicketsSold = bookingRepository.sumQuantityByStatus(BookingStatus.CONFIRMED);
+        long totalTicketsHeld = bookingRepository.sumQuantityByStatus(BookingStatus.PENDING_PAYMENT);
         long totalActiveEvents = eventRepository.countByStatus(EventStatus.PUBLISHED);
         long totalUsers = userRepository.count();
 
@@ -53,12 +58,7 @@ public class AdminStatsServiceImpl implements AdminStatsService {
                 revenue = BigDecimal.ZERO;
             }
 
-            long soldTickets = 0;
-            if (event.getTicketTypes() != null) {
-                soldTickets = event.getTicketTypes().stream()
-                        .mapToLong(tt -> tt.getSoldQuantity() != null ? tt.getSoldQuantity() : 0)
-                        .sum();
-            }
+            long soldTickets = bookingRepository.sumQuantityByEventAndStatus(event.getId(), BookingStatus.CONFIRMED);
 
             topEvents.add(TopEventStatsDto.builder()
                     .eventId(event.getId())
@@ -77,10 +77,17 @@ public class AdminStatsServiceImpl implements AdminStatsService {
 
         return AdminPlatformStatsResponse.builder()
                 .totalRevenue(totalRevenue)
+                .grossRevenue(gross)
+                .refundedAmount(refundedAmount)
                 .totalTicketsSold(totalTicketsSold)
+                .totalTicketsHeld(totalTicketsHeld)
                 .totalActiveEvents(totalActiveEvents)
                 .totalUsers(totalUsers)
                 .topEvents(topEvents)
                 .build();
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

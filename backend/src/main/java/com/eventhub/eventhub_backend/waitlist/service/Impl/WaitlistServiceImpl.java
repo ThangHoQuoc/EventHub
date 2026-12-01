@@ -16,6 +16,11 @@ import com.eventhub.eventhub_backend.waitlist.dto.response.WaitlistEntryResponse
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntry;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntryStatus;
 import com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository;
+import com.eventhub.eventhub_backend.waitlist.repository.WaitlistOfferRepository;
+import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
+import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOfferStatus;
+import com.eventhub.eventhub_backend.ticket.event.TicketAvailabilityChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.eventhub.eventhub_backend.waitlist.service.WaitlistService;
 import jakarta.transaction.Transactional;
 import lombok.AccessLevel;
@@ -42,6 +47,8 @@ public class WaitlistServiceImpl implements WaitlistService {
     private final TicketTypeRepository ticketTypeRepository;
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
+    private final WaitlistOfferRepository waitlistOfferRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -100,6 +107,67 @@ public class WaitlistServiceImpl implements WaitlistService {
                 .build();
     }
 
+    @Override
+    @Transactional
+    public WaitlistEntryResponse leaveWaitlist(String entryId) {
+        requireCustomer();
+        String typeId = waitlistEntryRepository.findTicketTypeIdById(entryId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        // Cùng thứ tự khóa với luồng lời mời: TicketType trước.
+        TicketType type = ticketTypeRepository.findByIdForUpdate(typeId)
+                .orElseThrow(() -> new AppException(ErrorCode.TICKET_TYPE_NOT_FOUND));
+        WaitlistEntry entry = waitlistEntryRepository.findById(entryId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (!entry.getCustomer().getId().equals(currentUserService.getCurrentUserId())) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        if (entry.getStatus() == WaitlistEntryStatus.CANCELLED) {
+            return toResponse(entry);
+        }
+        if (!ACTIVE_STATUSES.contains(entry.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        boolean releasedHold = false;
+        if (entry.getStatus() == WaitlistEntryStatus.OFFERED) {
+            WaitlistOffer offer = waitlistOfferRepository.findFirstByWaitlistEntryIdAndStatus(entryId, WaitlistOfferStatus.CREATED).orElse(null);
+            if (offer != null) {
+                offer.setStatus(WaitlistOfferStatus.SKIPPED);
+                waitlistOfferRepository.save(offer);
+                type.setOfferedQuantity(Math.max(0, type.getOfferedQuantity() - offer.getQuantity()));
+                ticketTypeRepository.save(type);
+                releasedHold = true;
+            }
+        }
+        entry.setStatus(WaitlistEntryStatus.CANCELLED);
+        waitlistEntryRepository.save(entry);
+        if (releasedHold) {
+            // Mời người tiếp theo sau khi commit.
+            eventPublisher.publishEvent(new TicketAvailabilityChangedEvent(typeId));
+        }
+        return toResponse(entry);
+    }
+
+    @Override
+    @Transactional
+    public int closeWaitlistForTicketType(String ticketTypeId) {
+        TicketType type = ticketTypeRepository.findByIdForUpdate(ticketTypeId)
+                .orElseThrow(() -> new AppException(ErrorCode.TICKET_TYPE_NOT_FOUND));
+        for (WaitlistOffer offer : waitlistOfferRepository.findByTicketTypeIdAndStatus(ticketTypeId, WaitlistOfferStatus.CREATED)) {
+            offer.setStatus(WaitlistOfferStatus.EXPIRED);
+            waitlistOfferRepository.save(offer);
+        }
+        type.setOfferedQuantity(0);
+        ticketTypeRepository.save(type);
+        int closed = 0;
+        for (String id : waitlistEntryRepository.findIdsByTicketTypeAndStatusIn(ticketTypeId, ACTIVE_STATUSES)) {
+            WaitlistEntry entry = waitlistEntryRepository.findById(id).orElseThrow();
+            entry.setStatus(WaitlistEntryStatus.EXPIRED);
+            waitlistEntryRepository.save(entry);
+            closed++;
+        }
+        return closed;
+    }
+
     private void requireCustomer() {
         if (currentUserService.getCurrentUserRole() != Role.CUSTOMER) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
@@ -121,11 +189,14 @@ public class WaitlistServiceImpl implements WaitlistService {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
 
-        int quantity = ticketType.getQuantity() == null ? 0 : ticketType.getQuantity();
-        int soldQuantity = ticketType.getSoldQuantity() == null ? 0 : ticketType.getSoldQuantity();
-        int availableQuantity = quantity - soldQuantity;
+        // Ngoài cửa sổ bán hoặc đang tạm dừng thì không xếp hàng.
+        ErrorCode saleBlocked = ticketType.saleBlockedReason(java.time.Instant.now());
+        if (saleBlocked != null) {
+            throw new AppException(saleBlocked);
+        }
 
-        if (availableQuantity > 0) {
+        // Còn vé bán công khai thì mua luôn, không cần xếp hàng.
+        if (ticketType.publicAvailable() > 0) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
     }
@@ -143,6 +214,9 @@ public class WaitlistServiceImpl implements WaitlistService {
                 .eventTitle(event.getTitle())
                 .quantity(entry.getQuantity())
                 .status(entry.getStatus())
+                .position(entry.getStatus() == WaitlistEntryStatus.WAITING && entry.getCreatedAt() != null
+                        ? waitlistEntryRepository.countAhead(ticketType.getId(), WaitlistEntryStatus.WAITING, entry.getCreatedAt(), entry.getId()) + 1
+                        : null)
                 .createdAt(entry.getCreatedAt())
                 .build();
     }

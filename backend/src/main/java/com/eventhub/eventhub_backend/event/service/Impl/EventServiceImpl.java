@@ -37,6 +37,7 @@ public class EventServiceImpl implements EventService {
     private final UserRepository userRepository;
     private final EventMapper eventMapper;
     private final CurrentUserService currentUserService;
+    private final com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository;
 
     @Override
     public EventResponse createEvent(CreateEventRequest request, String organizerId) {
@@ -185,6 +186,16 @@ public class EventServiceImpl implements EventService {
 
         if (role != Role.ADMIN && role != Role.ORGANIZER) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+
+        // Không công khai sự kiện không bán gì: cần ít nhất một loại vé hiện, không tạm dừng, còn hạn bán.
+        Instant now = Instant.now();
+        boolean hasSellable = ticketTypeRepository.findByEventId(eventId).stream()
+                .anyMatch(type -> !Boolean.TRUE.equals(type.getHidden()) && !Boolean.TRUE.equals(type.getSalesPaused())
+                        && type.getQuantity() != null && type.getQuantity() > 0
+                        && (type.getSaleEndAt() == null || type.getSaleEndAt().isAfter(now)));
+        if (!hasSellable) {
+            throw new AppException(ErrorCode.EVENT_HAS_NO_TICKET_TYPES);
         }
 
         event.setStatus(EventStatus.PUBLISHED);

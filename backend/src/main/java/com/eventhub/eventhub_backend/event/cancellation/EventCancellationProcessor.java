@@ -49,6 +49,7 @@ public class EventCancellationProcessor {
     private final PaymentAttemptRepository attemptRepository;
     private final RefundRepository refundRepository;
     private final TicketRepository ticketRepository;
+    private final com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository;
     private final InventoryService inventoryService;
     private final WaitlistEntryRepository waitlistEntryRepository;
     private final WaitlistOfferRepository waitlistOfferRepository;
@@ -61,7 +62,9 @@ public class EventCancellationProcessor {
                                       TicketRepository ticketRepository, InventoryService inventoryService,
                                       WaitlistEntryRepository waitlistEntryRepository,
                                       WaitlistOfferRepository waitlistOfferRepository, EmailService emailService,
-                                      AuditService auditService, PlatformTransactionManager transactionManager) {
+                                      AuditService auditService, PlatformTransactionManager transactionManager,
+                                      com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository) {
+        this.ticketTypeRepository = ticketTypeRepository;
         this.cancellationRepository = cancellationRepository;
         this.bookingRepository = bookingRepository;
         this.attemptRepository = attemptRepository;
@@ -104,6 +107,7 @@ public class EventCancellationProcessor {
 
         Boolean done = tx.execute(status -> {
             waitlistOfferRepository.closeForEvent(eventId, List.of(WaitlistOfferStatus.CREATED), WaitlistOfferStatus.EXPIRED);
+            ticketTypeRepository.clearOfferedForEvent(eventId);
             waitlistEntryRepository.closeForEvent(eventId, List.of(WaitlistEntryStatus.WAITING, WaitlistEntryStatus.OFFERED),
                     WaitlistEntryStatus.CANCELLED);
             EventCancellation locked = cancellationRepository.findByIdForUpdate(cancellationId).orElseThrow();

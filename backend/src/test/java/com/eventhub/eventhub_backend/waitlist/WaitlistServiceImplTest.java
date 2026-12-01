@@ -44,7 +44,9 @@ class WaitlistServiceImplTest {
             waitlistEntryRepository,
             ticketTypeRepository,
             userRepository,
-            currentUserService
+            currentUserService,
+            org.mockito.Mockito.mock(com.eventhub.eventhub_backend.waitlist.repository.WaitlistOfferRepository.class),
+            org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class)
     );
 
     @Test

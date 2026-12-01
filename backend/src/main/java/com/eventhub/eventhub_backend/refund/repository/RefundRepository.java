@@ -46,4 +46,13 @@ public interface RefundRepository extends JpaRepository<Refund, String> {
     List<Refund> findByStatusAndUpdatedAtBefore(RefundStatus status, Instant before);
 
     long countByStatus(RefundStatus status);
+
+    /** Tiền hoàn trên tiền vé (khách yêu cầu, hủy sự kiện) chưa bị từ chối, của một sự kiện. */
+    @Query("select coalesce(sum(r.amount), 0) from Refund r where r.status in :statuses and r.reason in :reasons "
+            + "and r.booking.id in (select i.booking.id from BookingItem i where i.ticketType.event.id = :eventId)")
+    java.math.BigDecimal sumAmountForEvent(@Param("eventId") String eventId, @Param("statuses") Collection<RefundStatus> statuses,
+                                           @Param("reasons") Collection<RefundReason> reasons);
+
+    @Query("select coalesce(sum(r.amount), 0) from Refund r where r.status in :statuses and r.reason in :reasons")
+    java.math.BigDecimal sumAmount(@Param("statuses") Collection<RefundStatus> statuses, @Param("reasons") Collection<RefundReason> reasons);
 }

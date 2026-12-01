@@ -79,7 +79,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
 
         validateOfferableEntry(entry, request);
 
-        if (!isPublished(type) || request.getQuantity() > calculateOfferBudget(type)) {
+        if (!isOfferable(type) || request.getQuantity() > calculateOfferBudget(type)) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
 
@@ -134,7 +134,10 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
             throw new WaitlistOfferExpiredException();
         }
 
-        BookingResponse booking = bookingService.createBooking(CreateBookingRequest.builder()
+        // Chuyển thẳng phần giữ của lời mời thành đơn: trả phần giữ rồi đặt ngay, TicketType vẫn đang bị khóa
+        // nên không ai chen vào giữa. Đặt lỗi thì cả transaction rollback, phần giữ còn nguyên.
+        releaseOfferHold(offer);
+        BookingResponse booking = bookingService.createBookingFromWaitlistOffer(CreateBookingRequest.builder()
                 .items(List.of(BookingItemRequest.builder()
                         .ticketTypeId(offer.getTicketType().getId())
                         .quantity(offer.getQuantity())
@@ -168,6 +171,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
         }
 
         WaitlistEntry entry = offer.getWaitlistEntry();
+        releaseOfferHold(offer);
         offer.setStatus(WaitlistOfferStatus.SKIPPED);
         entry.setStatus(WaitlistEntryStatus.SKIPPED);
         waitlistEntryRepository.save(entry);
@@ -206,7 +210,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
         }
 
         TicketType type = lockTicketType(ticketTypeId);
-        if (!isPublished(type)) return Optional.empty();
+        if (!isOfferable(type)) return Optional.empty();
         int availableQuantity = calculateOfferBudget(type);
         if (availableQuantity <= 0) {
             return Optional.empty();
@@ -224,7 +228,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
     @Transactional(Transactional.TxType.REQUIRES_NEW)
     public int offerAvailableEntries(String ticketTypeId) {
         TicketType type = lockTicketType(ticketTypeId);
-        if (!isPublished(type)) return 0;
+        if (!isOfferable(type)) return 0;
         int remaining = calculateOfferBudget(type);
         int count = 0;
         Instant expiresAt = Instant.now().plusSeconds(offerTtlSeconds);
@@ -260,11 +264,22 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
         }
     }
 
+    /** Vé còn trống chưa ai giữ: phần đang mời đã nằm trong offeredQuantity của TicketType. */
     private int calculateOfferBudget(TicketType ticketType) {
-        int quantity = ticketType.getQuantity() == null ? 0 : ticketType.getQuantity();
-        int soldQuantity = ticketType.getSoldQuantity() == null ? 0 : ticketType.getSoldQuantity();
-        long offered = waitlistOfferRepository.sumQuantityByTicketTypeAndStatus(ticketType.getId(), WaitlistOfferStatus.CREATED);
-        return (int) Math.max(0L, (long) quantity - soldQuantity - offered);
+        return ticketType.publicAvailable();
+    }
+
+    /** Sự kiện đang bán và loại vé còn trong cửa sổ bán, không tạm dừng. */
+    private boolean isOfferable(TicketType type) {
+        return isPublished(type) && type.saleBlockedReason(Instant.now()) == null;
+    }
+
+    /** Trả phần vé đang giữ cho lời mời (gọi khi TicketType đã bị khóa). */
+    private void releaseOfferHold(WaitlistOffer offer) {
+        TicketType type = offer.getTicketType();
+        int offered = type.getOfferedQuantity() == null ? 0 : type.getOfferedQuantity();
+        type.setOfferedQuantity(Math.max(0, offered - offer.getQuantity()));
+        ticketTypeRepository.save(type);
     }
 
     private TicketType lockTicketType(String ticketTypeId) {
@@ -320,6 +335,10 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
 
         entry.setStatus(WaitlistEntryStatus.OFFERED);
         waitlistEntryRepository.save(entry);
+        // Giữ chỗ thật: phần này bị trừ khỏi số vé bán công khai cho tới khi lời mời được nhận/bỏ/hết hạn.
+        TicketType type = entry.getTicketType();
+        type.setOfferedQuantity((type.getOfferedQuantity() == null ? 0 : type.getOfferedQuantity()) + quantity);
+        ticketTypeRepository.save(type);
 
         WaitlistOffer savedOffer = waitlistOfferRepository.save(offer);
         if (emailService != null) {
@@ -333,6 +352,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
     }
 
     private void expireOffer(WaitlistOffer offer) {
+        releaseOfferHold(offer);
         WaitlistEntry entry = offer.getWaitlistEntry();
         offer.setStatus(WaitlistOfferStatus.EXPIRED);
         entry.setStatus(WaitlistEntryStatus.EXPIRED);
