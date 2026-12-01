@@ -12,6 +12,8 @@ import com.eventhub.eventhub_backend.booking.repository.BookingRepository;
 import com.eventhub.eventhub_backend.booking.service.BookingService;
 import com.eventhub.eventhub_backend.common.exception.AppException;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
+import com.eventhub.eventhub_backend.common.observability.BookingMetrics;
+import com.eventhub.eventhub_backend.common.observability.LogContext;
 import com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
 import com.eventhub.eventhub_backend.event.entity.Event;
@@ -32,6 +34,7 @@ import jakarta.transaction.Transactional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -46,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -60,6 +64,7 @@ public class BookingServiceImpl implements BookingService {
     private final EmailService emailService;
     private final RateLimiterService rateLimiter;
     private final WaitlistEntryRepository waitlistEntryRepository;
+    private final BookingMetrics bookingMetrics;
 
     /** Số lần tạo đơn tối đa mỗi khách trong một phút. */
     @Value("${eventhub.booking.rate-limit-per-minute:10}")
@@ -94,6 +99,16 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse create(CreateBookingRequest request, boolean fromWaitlistOffer) {
+        try {
+            return doCreate(request, fromWaitlistOffer);
+        } catch (AppException e) {
+            bookingMetrics.bookingRejected(e.getErrorCode().name());
+            log.info("Booking rejected: {}", e.getErrorCode());
+            throw e;
+        }
+    }
+
+    private BookingResponse doCreate(CreateBookingRequest request, boolean fromWaitlistOffer) {
 
         requireCustomer();
 
@@ -182,6 +197,14 @@ public class BookingServiceImpl implements BookingService {
             emailService.sendTicketConfirmationEmail(savedBooking, tickets);
         }
 
+        boolean free = totalAmount.signum() == 0;
+        bookingMetrics.bookingCreated(free, fromWaitlistOffer);
+        try (LogContext.Scope ignored = LogContext.booking(savedBooking.getId())) {
+            log.info("Booking created: event={} tickets={} amount={} status={} holdExpiresAt={}{}",
+                    eventId, requestedQuantities.values().stream().mapToInt(Integer::intValue).sum(), totalAmount,
+                    savedBooking.getStatus(), savedBooking.getHoldExpiresAt(), fromWaitlistOffer ? " fromWaitlistOffer" : "");
+        }
+
         return toResponse(savedBooking);
     }
 
@@ -228,6 +251,10 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
         eventPublisher.publishEvent(new BookingHoldEndedEvent(List.of(booking.getId())));
+        bookingMetrics.bookingCancelled();
+        try (LogContext.Scope ignored = LogContext.booking(booking.getId())) {
+            log.info("Booking cancelled by customer; hold released");
+        }
 
         return toResponse(booking);
     }
@@ -256,6 +283,12 @@ public class BookingServiceImpl implements BookingService {
         bookingRepository.saveAll(expiredBookings);
         if (!expiredBookings.isEmpty()) {
             eventPublisher.publishEvent(new BookingHoldEndedEvent(expiredBookings.stream().map(Booking::getId).toList()));
+            bookingMetrics.bookingsExpired(expiredBookings.size());
+            for (Booking booking : expiredBookings) {
+                try (LogContext.Scope ignored = LogContext.booking(booking.getId())) {
+                    log.info("Booking expired: hold ended at {}", booking.getHoldExpiresAt());
+                }
+            }
         }
 
         return expiredBookings.size();

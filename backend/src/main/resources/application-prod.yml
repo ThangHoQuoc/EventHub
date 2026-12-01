@@ -35,7 +35,12 @@ springdoc:
     enabled: false
 
 logging:
+  # Log JSON (định dạng Logstash) để nền tảng log lọc được theo requestId, bookingId.
+  structured:
+    format:
+      console: logstash
   level:
-    com.eventhub.eventhub_backend: WARN
+    # INFO để log nghiệp vụ (tạo đơn, thanh toán, hết hạn) có mặt khi cần truy vết một đơn.
+    com.eventhub.eventhub_backend: ${LOG_LEVEL_APP:INFO}
     org.springframework.security: WARN
     org.hibernate.SQL: ERROR

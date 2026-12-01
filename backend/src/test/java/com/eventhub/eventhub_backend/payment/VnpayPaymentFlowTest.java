@@ -72,6 +72,7 @@ import static org.mockito.Mockito.*;
 })
 @EnabledIfPostgresAvailable
 @Timeout(60)
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class VnpayPaymentFlowTest {
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -90,6 +91,7 @@ class VnpayPaymentFlowTest {
     @Autowired VnpayPaymentService vnpay;
     @Autowired BookingService bookings;
     @Autowired VNPayConfig vnpayConfig;
+    @Autowired io.micrometer.core.instrument.MeterRegistry meterRegistry;
     @MockitoSpyBean TicketService ticketService;
     @MockitoBean EmailService emailService;
     @MockitoBean CurrentUserService currentUser;
@@ -198,6 +200,39 @@ class VnpayPaymentFlowTest {
         assertEquals(List.of(first, second), attempts.stream().map(PaymentAttemptResponse::getTxnRef).toList());
         assertEquals(List.of(PaymentAttemptStatus.FAILED, PaymentAttemptStatus.SUCCESS),
                 attempts.stream().map(PaymentAttemptResponse::getStatus).toList());
+    }
+
+    /**
+     * Mục 1.6: một đơn truy được trong log bằng một id. Dòng log tạo link và dòng log ghi nhận IPN đều mang
+     * bookingId; dòng trong request mang requestId của request đó. Bộ đếm thanh toán tách lần đầu với lần lặp.
+     */
+    @Test
+    void paymentFlowIsTraceableInLogsAndCountedInMetrics(org.springframework.boot.test.system.CapturedOutput output) {
+        double before = settled("SUCCESS", "false");
+        double duplicatesBefore = settled("SUCCESS", "true");
+        org.slf4j.MDC.put(com.eventhub.eventhub_backend.common.observability.LogContext.REQUEST_ID, "trace-test-req-1");
+        String txnRef;
+        try {
+            txnRef = createUrl().getTxnRef();
+        } finally {
+            org.slf4j.MDC.remove(com.eventhub.eventhub_backend.common.observability.LogContext.REQUEST_ID);
+        }
+        assertRsp("00", vnpay.handleIpn(paid(txnRef)));
+        assertRsp("02", vnpay.handleIpn(paid(txnRef)));
+
+        org.assertj.core.api.Assertions.assertThat(output.getOut())
+                .contains("[trace-test-req-1 " + bookingId + "]")
+                .contains("Payment attempt " + txnRef + " created")
+                .contains(bookingId + "] ")
+                .contains("Payment " + txnRef + " settled: attempt=SUCCESS booking=CONFIRMED");
+        assertEquals(before + 1, settled("SUCCESS", "false"));
+        assertEquals(duplicatesBefore + 1, settled("SUCCESS", "true"));
+    }
+
+    private double settled(String result, String duplicate) {
+        io.micrometer.core.instrument.Counter c = meterRegistry.find("eventhub.payment.settled")
+                .tags("result", result, "duplicate", duplicate).counter();
+        return c == null ? 0 : c.count();
     }
 
     @Test

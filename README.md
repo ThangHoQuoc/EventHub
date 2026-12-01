@@ -31,6 +31,7 @@ Demo giao diện phụ thuộc backend và cấu hình tích hợp của môi tr
 | Email không mất, không gửi cho giao dịch đã rollback | Transactional outbox ([ADR-008](docs/decisions/ADR-008-transactional-email-outbox.md)) | `OutboxDispatcherTest` |
 | Vé không làm giả được | QR ký HMAC có phiên bản, check-in theo sự kiện với nhân viên soát vé riêng ([ADR-009](docs/decisions/ADR-009-hmac-signed-versioned-ticket-qr.md)) | `TicketQrSignerTest`, `CheckInFlowTest` |
 | Hàng chờ công bằng | Lời mời giữ chỗ thật, người mua thường nhường cho người đang chờ, khung giờ bán ([ADR-006](docs/decisions/ADR-006-waitlist-runtime-and-offer-transitions.md)) | `WaitlistConcurrencyTest` |
+| Truy được một đơn trong log, đếm được đơn và thanh toán | `requestId` cho mọi request và lượt job, `bookingId` trong log luồng đặt vé và thanh toán, log JSON ở prod; metrics Micrometer cho đơn tạo, từ chối, hết hạn và kết quả thanh toán ([chi tiết](docs/development/observability.md)) | `VnpayPaymentFlowTest`, `RequestIdFilterTest` |
 
 ## Khám phá dự án trong 5 phút
 

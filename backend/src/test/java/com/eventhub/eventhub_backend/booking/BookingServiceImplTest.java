@@ -49,6 +49,9 @@ class BookingServiceImplTest {
     private final com.eventhub.eventhub_backend.notification.service.EmailService emailService =
             mock(com.eventhub.eventhub_backend.notification.service.EmailService.class);
 
+    private final io.micrometer.core.instrument.simple.SimpleMeterRegistry meterRegistry =
+            new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+
     private final BookingServiceImpl bookingService = new BookingServiceImpl(
             bookingRepository,
             ticketTypeRepository,
@@ -58,8 +61,14 @@ class BookingServiceImplTest {
             ticketService,
             emailService,
             mock(com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService.class, invocation -> true),
-            mock(com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository.class)
+            mock(com.eventhub.eventhub_backend.waitlist.repository.WaitlistEntryRepository.class),
+            new com.eventhub.eventhub_backend.common.observability.BookingMetrics(meterRegistry)
     );
+
+    private double counter(String name, String... tags) {
+        io.micrometer.core.instrument.Counter c = meterRegistry.find(name).tags(tags).counter();
+        return c == null ? 0 : c.count();
+    }
 
     @Test
     void createBooking_shouldCreatePendingPaymentBookingForCustomer() {
@@ -96,6 +105,7 @@ class BookingServiceImplTest {
         verify(ticketTypeRepository).reserveAvailableQuantity("ticket-type-1", 2);
         verify(bookingRepository).save(any(Booking.class));
         verify(ticketService, never()).issueTicketsForBooking(any());
+        assertThat(counter("eventhub.booking.created", "type", "paid", "source", "direct")).isEqualTo(1.0);
     }
 
     @Test
@@ -201,6 +211,8 @@ class BookingServiceImplTest {
                 .isEqualTo(ErrorCode.NOT_ENOUGH_TICKETS);
 
         verify(bookingRepository, never()).save(any(Booking.class));
+        assertThat(counter("eventhub.booking.rejected", "reason", "NOT_ENOUGH_TICKETS")).isEqualTo(1.0);
+        assertThat(counter("eventhub.booking.created")).isZero();
     }
 
     @Test
@@ -336,6 +348,7 @@ class BookingServiceImplTest {
         assertThat(ticketType.getSoldQuantity()).isEqualTo(25);
         verify(ticketTypeRepository).save(ticketType);
         verify(bookingRepository).saveAll(List.of(booking));
+        assertThat(counter("eventhub.booking.expired")).isEqualTo(1.0);
     }
 
     private CreateBookingRequest createSingleItemRequest(String ticketTypeId, int quantity) {
