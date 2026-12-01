@@ -20,7 +20,7 @@ import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.user.entity.Role;
 import com.eventhub.eventhub_backend.user.entity.User;
 import com.eventhub.eventhub_backend.user.service.CurrentUserService;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -83,7 +83,9 @@ public class TicketServiceImpl implements TicketService {
                 .toList();
     }
 
+    // open-in-view tắt: phải đọc loại vé/sự kiện (lazy) trong transaction.
     @Override
+    @Transactional(readOnly = true)
     public PageResponse<TicketResponse> getMyTickets(Pageable pageable) {
         requireCustomer();
 
@@ -103,6 +105,7 @@ public class TicketServiceImpl implements TicketService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public TicketResponse getMyTicket(String ticketId) {
         requireCustomer();
 
@@ -115,6 +118,7 @@ public class TicketServiceImpl implements TicketService {
     }
 
     @Override
+    @Transactional // email đi qua outbox (ghi DB)
     public void resendTicketEmail(String ticketCode) {
         if (!StringUtils.hasText(ticketCode)) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
