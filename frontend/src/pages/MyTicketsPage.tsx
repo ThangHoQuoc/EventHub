@@ -9,6 +9,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { getMyTicketsApi, type TicketStatus } from "../api/tickets";
 import { useApiResource } from "../hooks/useApiResource";
 import { formatDateTime } from "../utils/format";
+import { shortTicketCode } from "../utils/checkIn";
 
 export const ticketStatusLabel: Record<TicketStatus, string> = {
   VALID: "Có hiệu lực",
@@ -163,7 +164,7 @@ export function MyTicketsPage() {
                       />
                     </div>
                     <small className="ev-stub-label">MÃ CHECK-IN</small>
-                    <strong className="ev-stub-code">{ticket.ticketCode}</strong>
+                    <strong className="ev-stub-code">{shortTicketCode(ticket.ticketCode)}</strong>
                   </div>
                 </article>
               );

@@ -72,7 +72,7 @@ export function OrganizerLayout({
           </NavLink>
           <NavLink
             className={({ isActive }) => (isActive || activeNav === "checkin" ? "is-active" : "")}
-            to="/organizer/check-in"
+            to="/check-in"
           >
             <LineIcon name="shield" />
             <span>Trạm soát vé Check-in</span>

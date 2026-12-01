@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import { RequireAuth } from "../components/auth/RequireAuth";
 import { EmptyState } from "../components/ui/EmptyState";
 import { AdminPaymentPage } from "../pages/AdminPaymentPage";
@@ -24,6 +24,8 @@ import { CreateEventPage } from "../pages/CreateEventPage";
 import { EventTicketsConfigPage } from "../pages/EventTicketsConfigPage";
 import { EditEventPage } from "../pages/EditEventPage";
 import { CheckInStationPage } from "../pages/CheckInStationPage";
+import { EventStaffPage } from "../pages/EventStaffPage";
+import { StaffInvitePage } from "../pages/StaffInvitePage";
 
 export const router = createBrowserRouter([
   {
@@ -56,7 +58,12 @@ export const router = createBrowserRouter([
       { path: "organizer/events/new", element: <RequireAuth roles={["ADMIN", "ORGANIZER"]}><CreateEventPage /></RequireAuth> },
       { path: "organizer/events/:id/tickets", element: <RequireAuth roles={["ADMIN", "ORGANIZER"]}><EventTicketsConfigPage /></RequireAuth> },
       { path: "organizer/events/:id/edit", element: <RequireAuth roles={["ADMIN", "ORGANIZER"]}><EditEventPage /></RequireAuth> },
-      { path: "organizer/check-in", element: <RequireAuth roles={["ADMIN", "ORGANIZER"]}><CheckInStationPage /></RequireAuth> },
+      { path: "organizer/events/:id/staff", element: <RequireAuth roles={["ADMIN", "ORGANIZER"]}><EventStaffPage /></RequireAuth> },
+      // Trạm soát vé: organizer/admin hoặc nhân viên soát vé được mời (tài khoản CUSTOMER); quyền kiểm theo từng sự kiện ở backend.
+      { path: "check-in", element: <RequireAuth><CheckInStationPage /></RequireAuth> },
+      { path: "check-in/:eventId", element: <RequireAuth><CheckInStationPage /></RequireAuth> },
+      { path: "staff-invite/:token", element: <RequireAuth><StaffInvitePage /></RequireAuth> },
+      { path: "organizer/check-in", element: <Navigate replace to="/check-in" /> },
       { path: "*", element: <EmptyState title="Không tìm thấy trang" description="Đường dẫn này không còn tồn tại." actionLabel="Khám phá sự kiện" actionTo="/explore" /> },
     ],
   },

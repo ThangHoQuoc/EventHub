@@ -1,6 +1,5 @@
 import { fetchApi } from "./client";
 import type { EventDto, TicketTypeDto, PageResponse } from "./events";
-import type { TicketDto } from "./tickets";
 
 export interface CreateEventPayload {
   title: string;
@@ -19,11 +18,6 @@ export interface CreateTicketTypePayload {
   description?: string;
   price: number;
   quantity: number;
-}
-
-export interface CheckInPayload {
-  ticketCode?: string;
-  qrPayload?: string;
 }
 
 export async function createEventApi(payload: CreateEventPayload): Promise<EventDto> {
@@ -50,13 +44,6 @@ export async function createTicketTypeApi(
   payload: CreateTicketTypePayload
 ): Promise<TicketTypeDto> {
   return fetchApi<TicketTypeDto>(`/api/v1/events/${eventId}/ticket-types`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function checkInTicketApi(payload: CheckInPayload): Promise<TicketDto> {
-  return fetchApi<TicketDto>("/api/v1/tickets/check-in", {
     method: "POST",
     body: JSON.stringify(payload),
   });

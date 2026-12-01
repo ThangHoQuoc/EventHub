@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useParams } from "react-router-dom";
 import { Html5Qrcode } from "html5-qrcode";
 import { OrganizerLayout } from "../components/organizer/OrganizerLayout";
+import { CustomerLayout } from "../components/customer/CustomerLayout";
 import { LineIcon } from "../components/ui/LineIcon";
-import { checkInTicketApi } from "../api/organizer";
-import type { TicketDto } from "../api/tickets";
+import { RequestState } from "../components/ui/RequestState";
+import { useAuth } from "../context/AuthContext";
+import { useApiResource } from "../hooks/useApiResource";
+import {
+  getCheckInEventApi,
+  getCheckInEventsApi,
+  scanTicketApi,
+  undoCheckInApi,
+  type CheckInEventDto,
+  type CheckInResultDto,
+} from "../api/checkin";
+import { canUndo, checkInProgress, checkInView, classifyScanInput, formatTicketCode, shortTicketCode, type CheckInTone } from "../utils/checkIn";
 import { formatDateTime } from "../utils/format";
-
-// Mã vé mẫu chỉ dùng khi chạy dev; build production thay bằng chuỗi rỗng nên nút "Thử quét mã mẫu" bị ẩn.
-const DEMO_TICKET_CODE = import.meta.env.DEV ? "EH-DEMO-98214" : "";
 
 interface ScanLog {
   code: string;
   time: string;
-  success: boolean;
+  tone: CheckInTone;
   message: string;
 }
 
@@ -22,52 +30,113 @@ interface CameraDevice {
   label: string;
 }
 
-// Phát âm thanh phản hồi bằng Web Audio API không phụ thuộc file ngoài
-function triggerFeedback(success: boolean) {
+// Âm thanh theo kết quả bằng Web Audio API (không cần file ngoài):
+// hợp lệ = 1 tiếng cao ngắn, cảnh báo (sai sự kiện, chưa mở cổng) = 2 tiếng trung, từ chối = 1 tiếng trầm dài.
+function triggerFeedback(tone: CheckInTone) {
   try {
     const AudioContextClass =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioContextClass) {
       const ctx = new AudioContextClass();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      if (success) {
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.2);
-      } else {
-        osc.frequency.setValueAtTime(260, ctx.currentTime);
-        gain.gain.setValueAtTime(0.25, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.35);
+      const beeps: Array<[number, number, number]> =
+        tone === "success" ? [[880, 0, 0.18]] : tone === "warning" ? [[520, 0, 0.14], [520, 0.22, 0.14]] : [[220, 0, 0.5]];
+      for (const [frequency, offset, duration] of beeps) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(frequency, ctx.currentTime + offset);
+        gain.gain.setValueAtTime(0.22, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + offset + duration);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + duration);
       }
     }
   } catch {
-    // Audio context may be restricted by autoplay policy
+    // Trình duyệt có thể chặn âm thanh khi chưa có thao tác người dùng
   }
 
   if (navigator.vibrate) {
     try {
-      navigator.vibrate(success ? [100] : [200, 100, 200]);
+      navigator.vibrate(tone === "success" ? [100] : tone === "warning" ? [120, 80, 120] : [400]);
     } catch {
-      // Ignore vibration error
+      // Bỏ qua lỗi rung
     }
   }
 }
 
+const ACCESS_LABEL: Record<CheckInEventDto["access"], string> = {
+  OWNER: "Ban tổ chức",
+  STAFF: "Nhân viên soát vé",
+  ADMIN: "Quản trị viên",
+};
+
+function StationLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === "ORGANIZER" || user?.role === "ADMIN") {
+    return (
+      <OrganizerLayout activeNav="checkin" description={description} title={title}>
+        {children}
+      </OrganizerLayout>
+    );
+  }
+  return (
+    <CustomerLayout description={description} title={title}>
+      {children}
+    </CustomerLayout>
+  );
+}
+
 export function CheckInStationPage() {
+  const { eventId } = useParams();
+  return eventId ? <CheckInStation eventId={eventId} /> : <CheckInEventPicker />;
+}
+
+/** Danh sách sự kiện người dùng được soát vé (sự kiện của mình, hoặc được mời làm nhân viên). */
+function CheckInEventPicker() {
+  const events = useApiResource(() => getCheckInEventsApi(), []);
+  return (
+    <StationLayout
+      description="Chọn sự kiện bạn đang trực cổng. Máy quét chỉ chấp nhận vé của đúng sự kiện đã chọn."
+      title="Trạm soát vé Check-in"
+    >
+      <RequestState error={events.error} loading={events.loading} onRetry={events.reload} />
+      {events.data && events.data.length === 0 && (
+        <p className="eh-checkin-empty">
+          Chưa có sự kiện nào bạn được soát vé. Nhân viên soát vé cần nhận lời mời qua email từ ban tổ chức trước.
+        </p>
+      )}
+      <div className="eh-checkin-event-list">
+        {events.data?.map((event) => (
+          <Link className="eh-checkin-event-item" key={event.id} to={`/check-in/${event.id}`}>
+            <div>
+              <strong>{event.title}</strong>
+              <small>
+                <LineIcon name="calendar" /> {formatDateTime(event.startAt)} · <LineIcon name="map-pin" /> {event.location}
+              </small>
+              <small>Mở cổng từ {formatDateTime(event.opensAt)} · {ACCESS_LABEL[event.access]}</small>
+            </div>
+            <span className="eh-checkin-event-count">
+              {event.checkedInTickets}/{event.issuedTickets}
+              <small>đã vào</small>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </StationLayout>
+  );
+}
+
+function CheckInStation({ eventId }: { eventId: string }) {
+  const summary = useApiResource(() => getCheckInEventApi(eventId), [eventId]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [requestError, setRequestError] = useState("");
   const [ticketCode, setTicketCode] = useState("");
-  const [result, setResult] = useState<TicketDto>();
+  const [result, setResult] = useState<CheckInResultDto>();
   const [logs, setLogs] = useState<ScanLog[]>([]);
+  const [undoReason, setUndoReason] = useState("");
+  const [undoOpen, setUndoOpen] = useState(false);
 
   // Camera states
   const [cameraActive, setCameraActive] = useState(true);
@@ -81,47 +150,60 @@ export function CheckInStationPage() {
   const lock = useRef(false);
   const lastScannedRef = useRef<{ code: string; time: number }>({ code: "", time: 0 });
 
+  function pushLog(code: string, tone: CheckInTone, message: string) {
+    const time = new Date().toLocaleTimeString("vi-VN");
+    setLogs((prev) => [{ code, time, tone, message }, ...prev].slice(0, 50));
+  }
+
   async function performCheckIn(rawCode: string) {
-    const code = rawCode.trim();
-    if (!code || lock.current) return;
+    const input = classifyScanInput(rawCode);
+    if (!input || lock.current) return;
 
     lock.current = true;
     setBusy(true);
-    setError("");
+    setRequestError("");
     setResult(undefined);
-
-    const now = new Date().toLocaleTimeString("vi-VN");
+    setUndoOpen(false);
 
     try {
-      const payload = code.includes(":") ? { qrPayload: code } : { ticketCode: code };
-      const res = await checkInTicketApi(payload);
+      const res = await scanTicketApi(eventId, input);
+      const view = checkInView(res.result);
       setResult(res);
       setTicketCode("");
-      triggerFeedback(true);
-      setLogs((prev) => [
-        {
-          code: res.ticketCode,
-          time: now,
-          success: true,
-          message: `Hợp lệ: ${res.ticketTypeName || "Vé sự kiện"}`,
-        },
-        ...prev,
-      ]);
+      triggerFeedback(view.tone);
+      pushLog(res.ticketCode ? shortTicketCode(res.ticketCode) : "—", view.tone, view.title);
+      if (res.result === "OK") summary.reload();
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : "Mã vé không hợp lệ hoặc đã qua cửa.";
-      setError(errMsg);
-      triggerFeedback(false);
-      setLogs((prev) => [
-        {
-          code: code,
-          time: now,
-          success: false,
-          message: errMsg,
-        },
-        ...prev,
-      ]);
+      // Lỗi quyền/mạng: không phải kết quả soát vé.
+      const message = err instanceof Error ? err.message : "Không gửi được yêu cầu soát vé.";
+      setRequestError(message);
+      triggerFeedback("danger");
+      pushLog("—", "danger", message);
     } finally {
       lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  const performRef = useRef(performCheckIn);
+  performRef.current = performCheckIn;
+
+  async function submitUndo(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!result?.ticketId || !undoReason.trim()) return;
+    setBusy(true);
+    setRequestError("");
+    try {
+      const res = await undoCheckInApi(result.ticketId, eventId, undoReason.trim());
+      setResult(res);
+      setUndoOpen(false);
+      setUndoReason("");
+      triggerFeedback("warning");
+      pushLog(res.ticketCode ? shortTicketCode(res.ticketCode) : "—", "warning", checkInView(res.result).title);
+      summary.reload();
+    } catch (err) {
+      setRequestError(err instanceof Error ? err.message : "Không hoàn tác được.");
+    } finally {
       setBusy(false);
     }
   }
@@ -192,7 +274,7 @@ export function CheckInStationPage() {
               return;
             }
             lastScannedRef.current = { code: decodedText, time: now };
-            performCheckIn(decodedText);
+            performRef.current(decodedText);
           },
           () => {
             // Frame parse error - ignore
@@ -234,23 +316,25 @@ export function CheckInStationPage() {
     performCheckIn(ticketCode);
   }
 
-  function handleDemoScan() {
-    if (DEMO_TICKET_CODE) performCheckIn(DEMO_TICKET_CODE);
-  }
-
   function toggleFacingMode() {
     setSelectedCameraId("");
     setFacingMode((prev) => (prev === "environment" ? "user" : "environment"));
   }
 
-  const successCount = logs.filter((l) => l.success).length;
+  const event = summary.data;
+  const view = result ? checkInView(result.result) : undefined;
+  const admitted = logs.filter((l) => l.tone === "success").length;
 
   return (
-    <OrganizerLayout
-      activeNav="checkin"
-      description="Trạm soát vé trực tiếp tại cửa sự kiện: Quét camera mã QR Code hoặc nhập mã vé để xác thực khách vào cửa thời gian thực."
-      title="Trạm soát vé Check-in trực tiếp"
+    <StationLayout
+      description={
+        event
+          ? `${event.title} · ${event.location}. Cổng mở từ ${formatDateTime(event.opensAt)} đến ${formatDateTime(event.endAt)}.`
+          : "Quét QR hoặc nhập mã vé để xác thực khách vào cửa."
+      }
+      title="Trạm soát vé Check-in"
     >
+      <RequestState error={summary.error} loading={summary.loading && !event} onRetry={summary.reload} />
       <div className="eh-checkin-layout">
         {/* Cột trái: Máy quét Camera & Kết quả */}
         <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -364,245 +448,179 @@ export function CheckInStationPage() {
                 </button>
               )}
 
-              {DEMO_TICKET_CODE && (
-                <button
-                  className="btn btn-primary"
-                  disabled={busy}
-                  onClick={handleDemoScan}
-                  style={{
-                    fontSize: "12px",
-                    minHeight: "36px",
-                    background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
-                    boxShadow: "0 4px 14px rgba(99, 102, 241, 0.4)",
-                    fontWeight: "800",
-                  }}
-                  type="button"
-                >
-                  <LineIcon name="sparkles" /> Thử quét mã mẫu
-                </button>
-              )}
             </div>
           </section>
 
-          {/* Form nhập mã vé thủ công (dự phòng trường hợp không có camera) */}
-          <section
-            style={{
-              background: "var(--eh-surface)",
-              padding: "24px 28px",
-              borderRadius: "var(--radius-2xl)",
-              border: "1px solid var(--eh-border)",
-              boxShadow: "var(--eh-shadow-xs)",
-            }}
-          >
-            <h3 style={{ fontSize: "16px", fontWeight: "800", margin: "0 0 12px", color: "var(--eh-text-primary)", letterSpacing: "-0.02em" }}>
-              Hoặc nhập mã vé / chuỗi QR thủ công
-            </h3>
-
-            <form onSubmit={submit} style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+          {/* Nhập mã vé thủ công (khi QR mờ hoặc không có camera) */}
+          <section className="eh-checkin-manual">
+            <h3>Nhập mã vé thủ công</h3>
+            <form onSubmit={submit} className="eh-checkin-manual-form">
               <input
+                aria-label="Mã vé"
+                autoCapitalize="characters"
                 disabled={busy}
                 onChange={(e) => setTicketCode(e.target.value)}
-                placeholder="Nhập mã vé (ví dụ: EH-INDIE-47120) hoặc dán toàn bộ chuỗi QR..."
+                placeholder="10 ký tự đầu của mã vé, ví dụ: ABCDE-FGHJK"
                 required
-                style={{
-                  flex: "1 1 280px",
-                  height: "46px",
-                  borderRadius: "var(--radius-lg)",
-                  border: "1px solid var(--eh-border)",
-                  padding: "0 16px",
-                  fontSize: "13px",
-                  background: "#ffffff",
-                }}
                 value={ticketCode}
               />
-              <button
-                className="btn btn-primary"
-                disabled={busy || !ticketCode.trim()}
-                style={{
-                  height: "46px",
-                  padding: "0 24px",
-                  flexShrink: 0,
-                  background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
-                  boxShadow: "0 4px 14px rgba(99, 102, 241, 0.3)",
-                  fontSize: "13px",
-                  fontWeight: "800",
-                }}
-                type="submit"
-              >
-                {busy ? "Đang xác thực..." : "Check-in ngay"}
+              <button className="btn btn-primary" disabled={busy || !ticketCode.trim()} type="submit">
+                {busy ? "Đang xác thực..." : "Check-in"}
               </button>
             </form>
           </section>
 
-          {/* Màn hình kết quả Check-in Hợp lệ */}
-          {result && (
-            <section className="eh-checkin-result-card">
+          {result && view && (
+            <section aria-live="assertive" className={`eh-checkin-result-card is-${view.tone}`}>
               <div className="eh-result-head">
                 <div className="eh-result-icon">
-                  <LineIcon name="check" />
+                  <LineIcon name={view.admit ? "check" : "alert"} />
                 </div>
                 <div>
-                  <h3 className="eh-result-title">XÁC THỰC CHECK-IN THÀNH CÔNG!</h3>
-                  <p className="eh-result-sub">Vé chính chủ hợp lệ · Khách đã được phép qua cổng</p>
+                  <h3 className="eh-result-title">{view.title}</h3>
+                  <p className="eh-result-sub">{result.message}</p>
                 </div>
               </div>
 
-              <div className="eh-result-meta-grid">
-                <div className="eh-meta-item">
-                  <small>Mã số vé</small>
-                  <strong style={{ fontFamily: "monospace", color: "var(--eh-brand-dark)" }}>{result.ticketCode}</strong>
+              {(result.ticketCode || result.opensAt) && (
+                <div className="eh-result-meta-grid">
+                  {result.ticketCode && (
+                    <div className="eh-meta-item">
+                      <small>Mã vé</small>
+                      <strong className="mono">{formatTicketCode(result.ticketCode)}</strong>
+                    </div>
+                  )}
+                  {result.customerName && (
+                    <div className="eh-meta-item">
+                      <small>Khách</small>
+                      <strong>{result.customerName}</strong>
+                    </div>
+                  )}
+                  {result.ticketTypeName && (
+                    <div className="eh-meta-item">
+                      <small>Hạng vé</small>
+                      <strong>{result.ticketTypeName}</strong>
+                    </div>
+                  )}
+                  {result.ticketEventTitle && (
+                    <div className="eh-meta-item">
+                      <small>Vé của sự kiện</small>
+                      <strong>{result.ticketEventTitle}</strong>
+                    </div>
+                  )}
+                  {result.checkedInAt && (
+                    <div className="eh-meta-item">
+                      <small>{result.result === "OK" ? "Vào cổng lúc" : "Đã check-in lúc"}</small>
+                      <strong>{formatDateTime(result.checkedInAt)}</strong>
+                    </div>
+                  )}
+                  {result.result === "ALREADY_USED" && (
+                    <div className="eh-meta-item">
+                      <small>Người quét</small>
+                      <strong>{result.checkedInByName || "Không rõ (vé cũ)"}</strong>
+                    </div>
+                  )}
+                  {result.result === "TOO_EARLY" && result.opensAt && (
+                    <div className="eh-meta-item">
+                      <small>Cổng mở lúc</small>
+                      <strong>{formatDateTime(result.opensAt)}</strong>
+                    </div>
+                  )}
                 </div>
-                <div className="eh-meta-item">
-                  <small>Trạng thái</small>
-                  <strong style={{ color: "#059669" }}>{result.status}</strong>
-                </div>
-                <div className="eh-meta-item">
-                  <small>Thời gian quét vào</small>
-                  <strong>{result.checkedInAt ? formatDateTime(result.checkedInAt) : "Vừa xác thực"}</strong>
-                </div>
-                <div className="eh-meta-item">
-                  <small>Hạng vé</small>
-                  <strong>{result.ticketTypeName || "Vé sự kiện"}</strong>
-                </div>
-              </div>
+              )}
+
+              {result.result === "OK" && canUndo(result.undoableUntil) && (
+                undoOpen ? (
+                  <form className="eh-checkin-undo-form" onSubmit={submitUndo}>
+                    <input
+                      aria-label="Lý do hoàn tác"
+                      autoFocus
+                      maxLength={300}
+                      onChange={(e) => setUndoReason(e.target.value)}
+                      placeholder="Lý do, ví dụ: quét nhầm vé của người đi cùng"
+                      required
+                      value={undoReason}
+                    />
+                    <button className="btn btn-secondary" disabled={busy || !undoReason.trim()} type="submit">
+                      Xác nhận hoàn tác
+                    </button>
+                  </form>
+                ) : (
+                  <button className="btn btn-secondary eh-checkin-undo-btn" onClick={() => setUndoOpen(true)} type="button">
+                    Quét nhầm? Hoàn tác (trong 5 phút)
+                  </button>
+                )
+              )}
             </section>
           )}
 
-          {/* Màn hình kết quả Check-in Không Hợp Lệ */}
-          {error && (
-            <section className="eh-checkin-error-card">
-              <div className="eh-error-icon">
-                <LineIcon name="alert" />
-              </div>
-              <div>
-                <strong style={{ fontSize: "17px", fontWeight: "900", color: "#991b1b", display: "block", marginBottom: "4px" }}>
-                  CHECK-IN KHÔNG HỢP LỆ!
-                </strong>
-                <p style={{ margin: 0, fontSize: "13px", color: "#b91c1c", fontWeight: "600" }}>{error}</p>
+          {requestError && (
+            <section className="eh-checkin-result-card is-danger" role="alert">
+              <div className="eh-result-head">
+                <div className="eh-result-icon">
+                  <LineIcon name="alert" />
+                </div>
+                <div>
+                  <h3 className="eh-result-title">KHÔNG GỬI ĐƯỢC YÊU CẦU</h3>
+                  <p className="eh-result-sub">{requestError}</p>
+                </div>
               </div>
             </section>
           )}
         </div>
 
-        {/* Cột phải: Thống kê ca trực & Bảng Log */}
+        {/* Cột phải: Thống kê & lịch sử quét */}
         <aside style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          {/* Thống kê ca trực */}
-          <section
-            style={{
-              background: "var(--eh-surface)",
-              padding: "22px 24px",
-              borderRadius: "var(--radius-2xl)",
-              border: "1px solid var(--eh-border)",
-              boxShadow: "var(--eh-shadow-xs)",
-            }}
-          >
-            <h3 style={{ fontSize: "15px", fontWeight: "800", margin: "0 0 16px", color: "var(--eh-text-primary)", letterSpacing: "-0.02em" }}>
-              Thống kê ca trực soát vé
-            </h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", textAlign: "center" }}>
-              <div
-                style={{
-                  background: "rgba(16, 185, 129, 0.1)",
-                  border: "1px solid rgba(16, 185, 129, 0.25)",
-                  padding: "16px",
-                  borderRadius: "var(--radius-xl)",
-                }}
-              >
-                <strong style={{ fontSize: "26px", color: "#059669", display: "block", fontWeight: "900" }}>
-                  {successCount}
-                </strong>
-                <small style={{ fontSize: "11px", color: "#047857", fontWeight: "700", textTransform: "uppercase" }}>
-                  Hợp lệ vào cửa
-                </small>
+          <section className="eh-checkin-panel">
+            <h3>Tiến độ vào cổng</h3>
+            {event && (
+              <>
+                <div className="eh-checkin-progress" aria-label="Tỉ lệ khách đã vào">
+                  <span style={{ width: `${checkInProgress(event.checkedInTickets, event.issuedTickets)}%` }} />
+                </div>
+                <p className="eh-checkin-progress-text">
+                  <strong>{event.checkedInTickets}</strong> / {event.issuedTickets} vé đã vào cổng
+                </p>
+              </>
+            )}
+            <div className="eh-checkin-stats">
+              <div className="is-success">
+                <strong>{admitted}</strong>
+                <small>Hợp lệ (ca này)</small>
               </div>
-
-              <div
-                style={{
-                  background: "var(--eh-surface-alt)",
-                  border: "1px solid var(--eh-border)",
-                  padding: "16px",
-                  borderRadius: "var(--radius-xl)",
-                }}
-              >
-                <strong style={{ fontSize: "26px", color: "var(--eh-text-primary)", display: "block", fontWeight: "900" }}>
-                  {logs.length}
-                </strong>
-                <small style={{ fontSize: "11px", color: "var(--eh-text-muted)", fontWeight: "700", textTransform: "uppercase" }}>
-                  Tổng lượt quét
-                </small>
+              <div>
+                <strong>{logs.length}</strong>
+                <small>Lượt quét (ca này)</small>
               </div>
             </div>
           </section>
 
-          {/* Lịch sử quét vé trong ca */}
-          <section
-            style={{
-              background: "var(--eh-surface)",
-              padding: "22px 24px",
-              borderRadius: "var(--radius-2xl)",
-              border: "1px solid var(--eh-border)",
-              boxShadow: "var(--eh-shadow-xs)",
-            }}
-          >
-            <h3 style={{ fontSize: "15px", fontWeight: "800", margin: "0 0 14px", color: "var(--eh-text-primary)", letterSpacing: "-0.02em" }}>
-              Lịch sử quét vừa qua
-            </h3>
-
+          <section className="eh-checkin-panel">
+            <h3>Lịch sử quét vừa qua</h3>
             {logs.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "360px", overflowY: "auto" }}>
+              <div className="eh-checkin-log-list">
                 {logs.map((log, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "12px 14px",
-                      background: log.success ? "rgba(16, 185, 129, 0.08)" : "rgba(239, 68, 68, 0.08)",
-                      border: `1px solid ${log.success ? "rgba(16, 185, 129, 0.2)" : "rgba(239, 68, 68, 0.2)"}`,
-                      borderRadius: "var(--radius-lg)",
-                      fontSize: "12px",
-                    }}
-                  >
+                  <div className={`eh-checkin-log is-${log.tone}`} key={idx}>
                     <div>
-                      <strong style={{ fontFamily: "monospace", display: "block", fontSize: "13px", color: "var(--eh-text-primary)" }}>
-                        {log.code}
-                      </strong>
-                      <small style={{ color: log.success ? "#059669" : "#dc2626", fontWeight: "600" }}>
-                        {log.message}
-                      </small>
+                      <strong className="mono">{log.code}</strong>
+                      <small>{log.message}</small>
                     </div>
-                    <span style={{ fontSize: "11px", color: "var(--eh-text-muted)", fontWeight: "600" }}>
-                      {log.time}
-                    </span>
+                    <span>{log.time}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <p style={{ fontSize: "13px", color: "var(--eh-text-muted)", margin: 0 }}>
-                Chưa có lượt quét vé nào trong phiên này.
-              </p>
+              <p className="eh-checkin-empty">Chưa có lượt quét nào trong phiên này.</p>
             )}
           </section>
 
           <div style={{ textAlign: "center" }}>
-            <Link
-              style={{
-                fontSize: "13px",
-                fontWeight: "700",
-                color: "var(--eh-brand)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                textDecoration: "none",
-              }}
-              to="/organizer/dashboard"
-            >
-              Quay lại Bảng điều khiển sự kiện <LineIcon name="arrow-right" />
+            <Link className="eh-checkin-back" to="/check-in">
+              Đổi sự kiện <LineIcon name="arrow-right" />
             </Link>
           </div>
         </aside>
       </div>
-    </OrganizerLayout>
+    </StationLayout>
   );
 }
