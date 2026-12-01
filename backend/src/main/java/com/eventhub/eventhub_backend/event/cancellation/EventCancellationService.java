@@ -128,6 +128,7 @@ public class EventCancellationService {
         return get(cancellationId);
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public EventCancellationResponse get(String cancellationId) {
         return tx.execute(status -> {
             EventCancellation c = repository.findById(cancellationId).orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
@@ -136,6 +137,7 @@ public class EventCancellationService {
     }
 
     /** Lịch sử yêu cầu hủy của một sự kiện (organizer sở hữu hoặc admin). */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<EventCancellationResponse> listForEvent(String eventId) {
         String actorId = currentUserService.getCurrentUserId();
         Role role = currentUserService.getCurrentUserRole();
@@ -148,6 +150,7 @@ public class EventCancellationService {
         });
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<EventCancellationResponse> list(Collection<EventCancellationStatus> statuses, Pageable pageable) {
         return tx.execute(status -> (statuses == null || statuses.isEmpty()
                 ? repository.findAllByOrderByCreatedAtDesc(pageable)
