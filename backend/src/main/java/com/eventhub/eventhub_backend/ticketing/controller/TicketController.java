@@ -3,10 +3,8 @@ package com.eventhub.eventhub_backend.ticketing.controller;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.common.response.ApiResponse;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
-import com.eventhub.eventhub_backend.ticketing.dto.request.CheckInTicketRequest;
 import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
 import com.eventhub.eventhub_backend.ticketing.service.TicketService;
-import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -46,14 +44,14 @@ public class TicketController {
                 .build();
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
-    @PostMapping("/check-in")
-    public ApiResponse<TicketResponse> checkInTicket(@Valid @RequestBody CheckInTicketRequest request) {
-        TicketResponse response = ticketService.checkInTicket(request);
+    @PreAuthorize("hasRole('CUSTOMER')")
+    @PostMapping("/{ticketId}/reissue-qr")
+    public ApiResponse<TicketResponse> reissueQr(@PathVariable String ticketId) {
+        TicketResponse response = ticketService.reissueQr(ticketId);
 
         return ApiResponse.<TicketResponse>builder()
                 .code(ErrorCode.SUCCESS.getCode())
-                .message("Ticket checked in successfully")
+                .message("Ticket QR code reissued; the previous QR code no longer works")
                 .result(response)
                 .build();
     }

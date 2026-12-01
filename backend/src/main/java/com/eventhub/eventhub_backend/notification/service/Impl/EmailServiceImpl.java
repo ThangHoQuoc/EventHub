@@ -151,7 +151,7 @@ public class EmailServiceImpl implements EmailService {
     }
 
     @Override
-    public void sendSingleTicketEmail(Ticket ticket) {
+    public void sendSingleTicketEmail(Ticket ticket, String qrPayload) {
         if (ticket == null || ticket.getCustomer() == null) {
             log.warn("Cannot resend ticket email: ticket or customer is null");
             return;
@@ -165,7 +165,6 @@ public class EmailServiceImpl implements EmailService {
 
         String ticketTypeName = ticket.getTicketType() != null ? ticket.getTicketType().getName() : "Vé tiêu chuẩn";
         String ticketCode = ticket.getTicketCode();
-        String qrPayload = ticket.getQrPayload();
 
         dispatchAfterCommit(() -> doSendSingleTicketEmail(recipientEmail, customerName, eventTitle, ticketTypeName, ticketCode, qrPayload));
     }
@@ -188,6 +187,50 @@ public class EmailServiceImpl implements EmailService {
         } catch (Exception e) {
             log.error("Failed to resend ticket email to {}: {}", recipientEmail, e.getMessage(), e);
         }
+    }
+
+    @Override
+    public void sendStaffInviteEmail(String email, String eventTitle, String inviterName, String inviteLink, Instant expiresAt) {
+        if (email == null || inviteLink == null) {
+            log.warn("Cannot send staff invite email: missing recipient or link");
+            return;
+        }
+        String safeTitle = eventTitle != null ? eventTitle : "Sự kiện EventHub";
+        String safeInviter = inviterName != null ? inviterName : "Ban tổ chức";
+        String expiresText = expiresAt != null ? DATE_TIME_FORMATTER.format(expiresAt) : "";
+
+        dispatchAfterCommit(() -> {
+            String subject = "[EventHub] Lời mời soát vé - " + safeTitle;
+            String html = String.format("""
+                <!DOCTYPE html>
+                <html lang="vi"><head><meta charset="UTF-8"><title>Lời mời soát vé</title></head>
+                <body style="font-family:'Segoe UI', Tahoma, sans-serif; background:#f1f5f9; padding:30px 10px;">
+                  <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:28px 24px;">
+                    <h1 style="margin:0 0 16px; font-size:22px; color:#0f172a;">EventHub</h1>
+                    <p><strong>%s</strong> mời bạn làm nhân viên soát vé cho sự kiện <strong>%s</strong>.</p>
+                    <p>Bạn chỉ có quyền quét vé tại cổng của sự kiện này. Hãy đăng nhập (hoặc đăng ký) bằng đúng địa chỉ email nhận thư này, rồi bấm nút bên dưới.</p>
+                    <p style="text-align:center; margin:28px 0;">
+                      <a href="%s" style="background:#4f46e5; color:#fff; padding:12px 22px; border-radius:10px; text-decoration:none; font-weight:700;">Nhận lời mời</a>
+                    </p>
+                    <p style="font-size:13px; color:#64748b;">Link dùng được một lần, hết hạn lúc %s. Nếu bạn không biết lời mời này, hãy bỏ qua email.</p>
+                  </div>
+                </body></html>
+                """, escapeHtml(safeInviter), escapeHtml(safeTitle), inviteLink, expiresText);
+            try {
+                if (mailEnabled) {
+                    sendHtmlEmail(email, subject, html);
+                    log.info("Staff invite email sent to {}", email);
+                } else {
+                    log.info("[MOCK EMAIL] To: {} | Subject: {}", email, subject);
+                }
+            } catch (Exception e) {
+                log.error("Failed to send staff invite email to {}: {}", email, e.getMessage(), e);
+            }
+        });
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     @Override

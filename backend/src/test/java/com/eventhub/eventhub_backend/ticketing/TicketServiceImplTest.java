@@ -8,7 +8,8 @@ import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.event.entity.Event;
 import com.eventhub.eventhub_backend.event.entity.EventStatus;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
-import com.eventhub.eventhub_backend.ticketing.dto.request.CheckInTicketRequest;
+import com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService;
+import com.eventhub.eventhub_backend.ticketing.security.TicketQrSigner;
 import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.ticketing.entity.TicketStatus;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,11 +42,15 @@ class TicketServiceImplTest {
     private final TicketRepository ticketRepository = mock(TicketRepository.class);
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final EmailService emailService = mock(EmailService.class);
+    private final RateLimiterService rateLimiterService = mock(RateLimiterService.class);
+    private final TicketQrSigner qrSigner = new TicketQrSigner("unit-test-only-ticket-qr-secret-0123456789");
 
     private final TicketServiceImpl ticketService = new TicketServiceImpl(
             ticketRepository,
             currentUserService,
-            emailService
+            emailService,
+            qrSigner,
+            rateLimiterService
     );
 
     @Test
@@ -67,10 +73,15 @@ class TicketServiceImplTest {
         assertThat(responses)
                 .extracting(TicketResponse::getStatus)
                 .containsOnly(TicketStatus.VALID);
+        // Mã vé ngẫu nhiên 26 ký tự base32, không chứa mã đơn và không trùng nhau.
         assertThat(responses)
                 .extracting(TicketResponse::getTicketCode)
-                .containsExactly("EVH-booking-1-1", "EVH-booking-1-2");
-        assertThat(responses.getFirst().getQrPayload()).isEqualTo("EVENTHUB|TICKET|EVH-booking-1-1");
+                .allSatisfy(code -> assertThat(code).matches("[0-9A-HJKMNP-TV-Z]{26}").doesNotContain("booking"))
+                .doesNotHaveDuplicates();
+        // QR = ticketId.eventId.version.mac và kiểm tra được bằng chính khóa đã ký.
+        TicketResponse first = responses.getFirst();
+        assertThat(first.getQrPayload()).startsWith("ticket-1.event-1.1.");
+        assertThat(qrSigner.verify(first.getQrPayload())).isPresent();
         verify(ticketRepository).saveAll(any());
     }
 
@@ -78,14 +89,14 @@ class TicketServiceImplTest {
     void issueTicketsForBooking_shouldReturnExistingTicketsWhenBookingAlreadyIssued() {
         TicketType vip = createTicketType("ticket-type-1", "VIP");
         Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 2);
-        Ticket existingTicket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
+        Ticket existingTicket = createTicket("ticket-1", booking, vip, "ABCDEFGHJK0123456789ABCDEF");
 
         when(ticketRepository.findByBookingId("booking-1")).thenReturn(List.of(existingTicket));
 
         List<TicketResponse> responses = ticketService.issueTicketsForBooking(booking);
 
         assertThat(responses).hasSize(1);
-        assertThat(responses.getFirst().getTicketCode()).isEqualTo("EVH-booking-1-1");
+        assertThat(responses.getFirst().getTicketCode()).isEqualTo("ABCDEFGHJK0123456789ABCDEF");
         verify(ticketRepository, never()).saveAll(any());
     }
 
@@ -106,7 +117,7 @@ class TicketServiceImplTest {
     void getMyTickets_shouldReturnCurrentCustomerTickets() {
         TicketType vip = createTicketType("ticket-type-1", "VIP");
         Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
+        Ticket ticket = createTicket("ticket-1", booking, vip, "ABCDEFGHJK0123456789ABCDEF");
         PageRequest pageable = PageRequest.of(0, 10);
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
@@ -127,7 +138,7 @@ class TicketServiceImplTest {
         TicketType vip = createTicketType("ticket-type-1", "VIP");
         Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
         booking.setCustomer(createCustomer("customer-2"));
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
+        Ticket ticket = createTicket("ticket-1", booking, vip, "ABCDEFGHJK0123456789ABCDEF");
 
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
@@ -140,91 +151,61 @@ class TicketServiceImplTest {
     }
 
     @Test
-    void checkInTicket_shouldMarkValidTicketAsUsedForOrganizerOwner() {
+    void reissueQr_shouldBumpVersionSoThePreviousQrNoLongerMatches() {
         TicketType vip = createTicketType("ticket-type-1", "VIP");
         Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
-        CheckInTicketRequest request = CheckInTicketRequest.builder()
-                .ticketCode("EVH-booking-1-1")
-                .build();
+        Ticket ticket = createTicket("ticket-1", booking, vip, "ABCDEFGHJK0123456789ABCDEF");
+        String oldQr = qrSigner.sign("ticket-1", "event-1", 1);
 
-        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
-        when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
-        when(ticketRepository.findByTicketCode("EVH-booking-1-1")).thenReturn(Optional.of(ticket));
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
+        when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
+        when(rateLimiterService.tryAcquire(any(), anyInt(), any())).thenReturn(true);
+        when(ticketRepository.findByIdForUpdate("ticket-1")).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(ticket)).thenReturn(ticket);
 
-        TicketResponse response = ticketService.checkInTicket(request);
+        TicketResponse response = ticketService.reissueQr("ticket-1");
 
-        assertThat(response.getStatus()).isEqualTo(TicketStatus.USED);
-        assertThat(response.getCheckedInAt()).isNotNull();
-        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.USED);
-        assertThat(ticket.getCheckedInAt()).isNotNull();
-        verify(ticketRepository).save(ticket);
+        assertThat(response.getQrVersion()).isEqualTo(2);
+        assertThat(response.getQrPayload()).isNotEqualTo(oldQr).startsWith("ticket-1.event-1.2.");
+        verify(emailService).sendSingleTicketEmail(ticket, response.getQrPayload());
     }
 
     @Test
-    void checkInTicket_shouldAllowAdminToCheckInByQrPayload() {
+    void reissueQr_shouldRejectUsedTicketAndOtherCustomersTicket() {
         TicketType vip = createTicketType("ticket-type-1", "VIP");
         Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
-        CheckInTicketRequest request = CheckInTicketRequest.builder()
-                .qrPayload("EVENTHUB|TICKET|EVH-booking-1-1")
-                .build();
+        Ticket used = createTicket("ticket-1", booking, vip, "ABCDEFGHJK0123456789ABCDEF");
+        used.setStatus(TicketStatus.USED);
 
-        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ADMIN);
-        when(ticketRepository.findByQrPayload("EVENTHUB|TICKET|EVH-booking-1-1"))
-                .thenReturn(Optional.of(ticket));
-        when(ticketRepository.save(ticket)).thenReturn(ticket);
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
+        when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
+        when(rateLimiterService.tryAcquire(any(), anyInt(), any())).thenReturn(true);
+        when(ticketRepository.findByIdForUpdate("ticket-1")).thenReturn(Optional.of(used));
 
-        TicketResponse response = ticketService.checkInTicket(request);
-
-        assertThat(response.getStatus()).isEqualTo(TicketStatus.USED);
-        assertThat(response.getCheckedInAt()).isNotNull();
-        verify(ticketRepository).save(ticket);
-    }
-
-    @Test
-    void checkInTicket_shouldRejectAlreadyUsedTicket() {
-        TicketType vip = createTicketType("ticket-type-1", "VIP");
-        Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
-        ticket.setStatus(TicketStatus.USED);
-        ticket.setCheckedInAt(Instant.now());
-        CheckInTicketRequest request = CheckInTicketRequest.builder()
-                .ticketCode("EVH-booking-1-1")
-                .build();
-
-        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
-        when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
-        when(ticketRepository.findByTicketCode("EVH-booking-1-1")).thenReturn(Optional.of(ticket));
-
-        assertThatThrownBy(() -> ticketService.checkInTicket(request))
+        assertThatThrownBy(() -> ticketService.reissueQr("ticket-1"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.TICKET_NOT_REISSUABLE);
 
-        verify(ticketRepository, never()).save(any(Ticket.class));
-    }
-
-    @Test
-    void checkInTicket_shouldRejectOrganizerThatDoesNotOwnEvent() {
-        TicketType vip = createTicketType("ticket-type-1", "VIP");
-        Booking booking = createBooking("booking-1", BookingStatus.CONFIRMED, vip, 1);
-        Ticket ticket = createTicket("ticket-1", booking, vip, "EVH-booking-1-1");
-        CheckInTicketRequest request = CheckInTicketRequest.builder()
-                .ticketCode("EVH-booking-1-1")
-                .build();
-
-        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
-        when(currentUserService.getCurrentUserId()).thenReturn("organizer-2");
-        when(ticketRepository.findByTicketCode("EVH-booking-1-1")).thenReturn(Optional.of(ticket));
-
-        assertThatThrownBy(() -> ticketService.checkInTicket(request))
+        when(currentUserService.getCurrentUserId()).thenReturn("customer-2");
+        assertThatThrownBy(() -> ticketService.reissueQr("ticket-1"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.UNAUTHORIZED);
-
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    @Test
+    void reissueQr_shouldBeRateLimited() {
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
+        when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
+        when(rateLimiterService.tryAcquire(any(), anyInt(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> ticketService.reissueQr("ticket-1"))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.TOO_MANY_REQUESTS);
+        verify(ticketRepository, never()).findByIdForUpdate(any());
     }
 
     private Booking createBooking(String id, BookingStatus status, TicketType ticketType, int quantity) {
@@ -254,7 +235,7 @@ class TicketServiceImplTest {
                 .ticketType(ticketType)
                 .customer(booking.getCustomer())
                 .ticketCode(ticketCode)
-                .qrPayload("EVENTHUB|TICKET|" + ticketCode)
+                .shortCode(ticketCode.substring(0, Math.min(10, ticketCode.length())))
                 .status(TicketStatus.VALID)
                 .build();
         ticket.setId(id);

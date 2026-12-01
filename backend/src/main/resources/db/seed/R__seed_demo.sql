@@ -158,10 +158,10 @@ INSERT INTO payments (id, booking_id, amount, provider, provider_transaction_id,
 VALUES ('pm-demo-001', 'bk-demo-001', 598000.00, 'VNPAY', 'VNPAY14892019', 'SUCCESS', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO issued_tickets (id, booking_id, customer_id, ticket_type_id, ticket_code, qr_payload, status, created_at, updated_at)
+INSERT INTO issued_tickets (id, booking_id, customer_id, ticket_type_id, ticket_code, short_code, status, created_at, updated_at)
 VALUES 
-  ('tkt-demo-001', 'bk-demo-001', 'usr-customer-01', 'tt-ai-standard', 'EH-AI-9021', 'EVENTHUB:TICKET:EH-AI-9021', 'VALID', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days'),
-  ('tkt-demo-002', 'bk-demo-001', 'usr-customer-01', 'tt-ai-standard', 'EH-AI-9022', 'EVENTHUB:TICKET:EH-AI-9022', 'VALID', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
+  ('tkt-demo-001', 'bk-demo-001', 'usr-customer-01', 'tt-ai-standard', 'EHAI9021', 'EHAI9021', 'VALID', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days'),
+  ('tkt-demo-002', 'bk-demo-001', 'usr-customer-01', 'tt-ai-standard', 'EHAI9022', 'EHAI9022', 'VALID', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
 ON CONFLICT (id) DO NOTHING;
 
 
@@ -178,8 +178,8 @@ INSERT INTO payments (id, booking_id, amount, provider, provider_transaction_id,
 VALUES ('pm-demo-002', 'bk-demo-002', 250000.00, 'VNPAY', 'VNPAY14892020', 'SUCCESS', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO issued_tickets (id, booking_id, customer_id, ticket_type_id, ticket_code, qr_payload, status, checked_in_at, created_at, updated_at)
-VALUES ('tkt-demo-003', 'bk-demo-002', 'usr-customer-02', 'tt-indie-regular', 'EH-MUSIC-8831', 'EVENTHUB:TICKET:EH-MUSIC-8831', 'USED', NOW() - INTERVAL '1 days', NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 days')
+INSERT INTO issued_tickets (id, booking_id, customer_id, ticket_type_id, ticket_code, short_code, status, checked_in_at, created_at, updated_at)
+VALUES ('tkt-demo-003', 'bk-demo-002', 'usr-customer-02', 'tt-indie-regular', 'EHMUSIC8831', 'EHMUSIC883', 'USED', NOW() - INTERVAL '1 days', NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 days')
 ON CONFLICT (id) DO NOTHING;
 
 

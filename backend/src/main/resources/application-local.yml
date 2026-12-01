@@ -36,6 +36,11 @@ spring:
 jwt:
   secret: ${JWT_SECRET:local-dev-only-jwt-secret-change-me-0123456789abcdef}
 
+# Chỉ dùng cho máy dev. Môi trường khác bắt buộc đặt TICKET_QR_SECRET.
+eventhub:
+  ticket:
+    qr-secret: ${TICKET_QR_SECRET:local-dev-only-ticket-qr-secret-change-me-0123456789}
+
 logging:
   level:
     com.eventhub.eventhub_backend: DEBUG

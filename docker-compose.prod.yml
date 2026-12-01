@@ -54,6 +54,7 @@ services:
       EVENTHUB_REDIS_ENABLED: "true"
       # Secret bắt buộc truyền qua biến môi trường/.env; không có giá trị mặc định trong repo.
       JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:?Cần đặt TICKET_QR_SECRET}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:?Cần đặt VNPAY_TMN_CODE}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:?Cần đặt VNPAY_HASH_SECRET}
       APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost}

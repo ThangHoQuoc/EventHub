@@ -105,6 +105,7 @@ Muốn dùng Redis (khóa Redisson cho scheduler, cache chi tiết sự kiện):
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = 'local'
 $env:JWT_SECRET = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+# Profile local có giá trị dev cho TICKET_QR_SECRET; môi trường khác bắt buộc đặt biến này.
 cd backend
 .\mvnw.cmd spring-boot:run
 ```

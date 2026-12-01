@@ -61,6 +61,16 @@ vnpay:
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/result}
 
 eventhub:
+  ticket:
+    # Khóa HMAC ký QR vé (>= 32 ký tự). Bắt buộc lấy từ biến môi trường; đổi khóa thì mọi QR cũ hết hiệu lực.
+    qr-secret: ${TICKET_QR_SECRET}
+  check-in:
+    # Cổng check-in mở trước giờ bắt đầu bao lâu, và đóng lúc sự kiện kết thúc.
+    opens-before: ${EVENTHUB_CHECKIN_OPENS_BEFORE:PT3H}
+    # Thời gian được hoàn tác một lượt check-in (quét nhầm).
+    undo-window: ${EVENTHUB_CHECKIN_UNDO_WINDOW:PT5M}
+    # Hạn của link mời nhân viên soát vé.
+    invite-ttl: ${EVENTHUB_STAFF_INVITE_TTL:P7D}
   redis:
     # true: khóa scheduler bằng Redisson + cache chi tiết sự kiện trên Redis (bắt buộc khi chạy > 1 instance).
     # false: khóa và cache trong JVM, chỉ đúng với 1 instance.
