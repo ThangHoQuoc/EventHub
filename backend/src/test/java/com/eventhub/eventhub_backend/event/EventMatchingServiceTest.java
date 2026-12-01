@@ -1,5 +1,6 @@
 package com.eventhub.eventhub_backend.event;
 
+import com.eventhub.eventhub_backend.event.ai.GeminiClient;
 import com.eventhub.eventhub_backend.event.dto.request.EventMatchRequest;
 import com.eventhub.eventhub_backend.event.dto.response.EventMatchResponse;
 import com.eventhub.eventhub_backend.event.dto.response.ExtractedPreferencesDto;
@@ -10,6 +11,7 @@ import com.eventhub.eventhub_backend.event.service.EventMatchAiService;
 import com.eventhub.eventhub_backend.event.service.Impl.EventMatchAiServiceImpl;
 import com.eventhub.eventhub_backend.event.service.Impl.EventMatchingServiceImpl;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,12 +33,15 @@ class EventMatchingServiceTest {
     @Mock
     private EventRepository eventRepository;
 
+    @Mock
+    private GeminiClient geminiClient;
+
     private EventMatchAiService eventMatchAiService;
     private EventMatchingServiceImpl eventMatchingService;
 
     @BeforeEach
     void setUp() {
-        eventMatchAiService = new EventMatchAiServiceImpl();
+        eventMatchAiService = new EventMatchAiServiceImpl(geminiClient, new ObjectMapper());
         eventMatchingService = new EventMatchingServiceImpl(eventRepository, eventMatchAiService);
     }
 
@@ -91,7 +96,7 @@ class EventMatchingServiceTest {
                 .build();
         event2.setId("event-2");
 
-        when(eventRepository.findAll()).thenReturn(List.of(event1, event2));
+        when(eventRepository.findByStatus(EventStatus.PUBLISHED)).thenReturn(List.of(event1, event2));
 
         EventMatchRequest request = EventMatchRequest.builder()
                 .prompt("Tìm show nhạc tại Hà Nội giá rẻ dưới 300k")

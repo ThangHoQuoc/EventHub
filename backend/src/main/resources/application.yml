@@ -39,6 +39,16 @@ vnpay:
   url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/result}
 
+eventhub:
+  ai:
+    gemini:
+      # Để trống => EventMatch dùng bộ phân tích heuristic dự phòng
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      timeout-ms: ${GEMINI_TIMEOUT_MS:8000}
+      # 0 = tắt "thinking" để giảm độ trễ; đặt -1 nếu model không hỗ trợ tham số này
+      thinking-budget: ${GEMINI_THINKING_BUDGET:0}
+
 app:
   mail:
     enabled: ${APP_MAIL_ENABLED:false}
