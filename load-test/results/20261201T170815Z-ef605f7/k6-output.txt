@@ -1,0 +1,29 @@
+time="2026-12-01T17:09:01Z" level=info msg="EVENT_ID=f5a1d0c6-adad-468b-89b1-bca10f1abcf2 TICKET_TYPE_ID=5b18569c-e4f6-4ded-ac41-0b5fee7689b3 STOCK=100 CUSTOMERS=1000" source=console
+time="2026-12-01T17:09:04Z" level=info msg="EVENT_ID=f5a1d0c6-adad-468b-89b1-bca10f1abcf2 TICKET_TYPE_ID=5b18569c-e4f6-4ded-ac41-0b5fee7689b3" source=console
+
+     ✓ không có lỗi kỹ thuật (5xx/timeout)
+     ✓ đọc loại vé 200
+
+     booking_latency.......................: avg=1.07s    min=163.76ms med=1.08s    p(90)=1.55s    p(95)=1.65s    p(99)=1.86s    max=2.05s   
+     booking_ok............................: 100     2.05132/s
+     booking_rejected_not_enough_tickets...: 900     18.461878/s
+   ✓ booking_technical_errors..............: 0       0/s
+     checks................................: 100.00% 2000 out of 2000
+     data_received.........................: 2.7 MB  56 kB/s
+     data_sent.............................: 1.6 MB  33 kB/s
+     http_req_blocked......................: avg=79.31ms  min=794ns    med=4.26µs   p(90)=461.76ms p(95)=506.73ms p(99)=696.92ms max=874.12ms
+     http_req_connecting...................: avg=76.63ms  min=0s       med=0s       p(90)=458.86ms p(95)=502.54ms p(99)=690.31ms max=873.94ms
+     http_req_duration.....................: avg=568.46ms min=4.67ms   med=188.35ms p(90)=1.33s    p(95)=1.47s    p(99)=1.73s    max=2.05s   
+       { expected_response:true }..........: avg=400.65ms min=4.67ms   med=155.82ms p(90)=1.16s    p(95)=1.32s    p(99)=1.56s    max=1.86s   
+     ✓ { name:create_booking }.............: avg=1.07s    min=163.76ms med=1.08s    p(90)=1.55s    p(95)=1.65s    p(99)=1.86s    max=2.05s   
+     http_req_failed.......................: 22.47%  900 out of 4004
+     http_req_receiving....................: avg=771.08µs min=15.94µs  med=274.51µs p(90)=2.12ms   p(95)=3.72ms   p(99)=6.22ms   max=102.89ms
+     http_req_sending......................: avg=9.79ms   min=3.78µs   med=24.12µs  p(90)=14.47ms  p(95)=82.1ms   p(99)=147.48ms max=370.43ms
+     http_req_tls_handshaking..............: avg=0s       min=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting......................: avg=557.89ms min=4.11ms   med=187.93ms p(90)=1.31s    p(95)=1.46s    p(99)=1.7s     max=2.05s   
+     http_reqs.............................: 4004    82.134846/s
+     iteration_duration....................: avg=2.34s    min=897.76ms med=2.36s    p(90)=2.88s    p(95)=3.01s    p(99)=3.2s     max=3.34s   
+     iterations............................: 1000    20.513198/s
+     vus...................................: 834     min=0            max=1000
+     vus_max...............................: 1000    min=1000         max=1000
+
