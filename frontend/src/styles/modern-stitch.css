@@ -2438,6 +2438,17 @@ body {
   color: var(--eh-text-primary);
 }
 
+.ev-terms-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--eh-text-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .ev-checkout-actions {
   display: flex;
   align-items: center;
