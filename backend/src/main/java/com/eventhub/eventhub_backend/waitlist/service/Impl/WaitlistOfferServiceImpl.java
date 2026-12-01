@@ -94,6 +94,7 @@ public class WaitlistOfferServiceImpl implements WaitlistOfferService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<WaitlistOfferResponse> getMyOffers(Pageable pageable) {
         requireCustomer();
 
