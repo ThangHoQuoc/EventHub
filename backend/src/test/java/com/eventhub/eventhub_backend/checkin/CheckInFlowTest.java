@@ -151,6 +151,20 @@ class CheckInFlowTest {
     }
 
     @Test
+    void readEndpointsLoadLazyRelationsInsideTransaction() throws Exception {
+        // open-in-view tắt: mọi API đọc phải tự mở transaction trước khi map quan hệ lazy sang DTO.
+        String bookingId = openTicket.getBooking().getId();
+        assertEquals(bookingId, call(HttpMethod.GET, "/api/v1/bookings/" + bookingId, customer, null, 200).at("/result/id").asText());
+        assertTrue(call(HttpMethod.GET, "/api/v1/bookings", customer, null, 200).at("/result/totalElements").asInt() >= 1);
+        call(HttpMethod.GET, "/api/v1/me/waitlist", customer, null, 200);
+        call(HttpMethod.GET, "/api/v1/me/waitlist-offers", customer, null, 200);
+        assertEquals(open.getId(), call(HttpMethod.GET, "/api/v1/events/" + open.getId(), organizer, null, 200).at("/result/id").asText());
+        assertTrue(call(HttpMethod.GET, "/api/v1/events/my-events", organizer, null, 200).at("/result/totalElements").asInt() >= 1);
+        assertTrue(call(HttpMethod.GET, "/api/v1/events/my-events?keyword=open", organizer, null, 200).at("/result/totalElements").asInt() >= 1);
+        call(HttpMethod.GET, "/api/v1/events", customer, null, 200);
+    }
+
+    @Test
     void qrScanSucceedsOnceThenReportsWhoAndWhenItWasUsed() throws Exception {
         JsonNode ok = scanQr(organizer, open, qrOf(openTicket));
         assertEquals("OK", ok.at("/result/result").asText());
