@@ -1,7 +1,10 @@
 package com.eventhub.eventhub_backend.cache;
 
 import com.eventhub.eventhub_backend.common.exception.AppException;
+import com.eventhub.eventhub_backend.config.BookingScheduler;
 import com.eventhub.eventhub_backend.config.CacheConfig;
+import com.eventhub.eventhub_backend.config.EventScheduler;
+import com.eventhub.eventhub_backend.config.WaitlistScheduler;
 import com.eventhub.eventhub_backend.event.entity.Event;
 import com.eventhub.eventhub_backend.event.repository.EventRepository;
 import com.eventhub.eventhub_backend.event.service.EventService;
@@ -29,6 +32,11 @@ class EventCacheIntegrationTest {
     @Autowired CacheManager cacheManager;
     @MockitoSpyBean EventRepository eventRepository;
     @MockitoBean CurrentUserService currentUserService;
+    // Tắt scheduler: EventScheduler chạy ngay khi context khởi động và xóa toàn bộ cache,
+    // nếu rơi vào giữa hai lần đọc thì lần đọc thứ hai lại chạm DB.
+    @MockitoBean BookingScheduler bookingScheduler;
+    @MockitoBean EventScheduler eventScheduler;
+    @MockitoBean WaitlistScheduler waitlistScheduler;
 
     @BeforeEach
     void clearCache() {
