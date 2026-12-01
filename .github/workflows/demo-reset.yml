@@ -1,0 +1,45 @@
+name: Demo reset
+
+# Reset dữ liệu bản demo mỗi đêm (02:00 giờ Việt Nam): xóa schema rồi deploy lại backend.
+# Khi khởi động, Flyway dựng lại schema, dữ liệu mẫu và tài khoản demo (profile demo).
+# Cần 2 secret của repo: DEMO_DATABASE_URL (chuỗi psql External URL của DB demo) và
+# RENDER_DEPLOY_HOOK_URL (Deploy Hook của service backend demo). Thiếu secret thì job bỏ qua.
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      DEMO_DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Bỏ qua khi chưa cấu hình demo
+        if: env.DEMO_DATABASE_URL == '' || env.RENDER_DEPLOY_HOOK_URL == ''
+        run: echo "Chưa có DEMO_DATABASE_URL / RENDER_DEPLOY_HOOK_URL, không reset."
+      - name: Chỉ xóa khi đúng là DB demo
+        if: env.DEMO_DATABASE_URL != '' && env.RENDER_DEPLOY_HOOK_URL != ''
+        run: |
+          tables=$(psql "$DEMO_DATABASE_URL" -At -c "select count(*) from information_schema.tables where table_schema = 'public'")
+          if [ "$tables" = "0" ]; then
+            echo "Schema đang trống (lần reset trước chưa nạp lại xong), chỉ deploy lại."
+            exit 0
+          fi
+          marker=$(psql "$DEMO_DATABASE_URL" -At -c "select count(*) from users where email = 'demo-admin@eventhub.vn'" || echo 0)
+          if [ "$marker" != "1" ]; then
+            echo "Không thấy tài khoản demo-admin: không phải DB demo, dừng để tránh xóa nhầm." >&2
+            exit 1
+          fi
+          psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+      - name: Deploy lại backend để Flyway nạp lại dữ liệu
+        if: env.DEMO_DATABASE_URL != '' && env.RENDER_DEPLOY_HOOK_URL != ''
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null

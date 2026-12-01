@@ -1,0 +1,41 @@
+# ==============================================================================
+# PROFILE: DEMO (bản demo công khai, mục 5.2)
+# Một instance backend + PostgreSQL (+ Redis tùy chọn). Dữ liệu demo được nạp lại sau mỗi lần reset hằng đêm
+# (xem docs/deployment/demo.md). Thanh toán dùng VNPay sandbox.
+# ==============================================================================
+
+server:
+  port: ${PORT:8080}
+
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # Render cấp host/port/db/user/password riêng; SPRING_DATASOURCE_URL (JDBC) được ưu tiên nếu có.
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USER}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD}}
+    hikari:
+      pool-name: EventHubHikariPool-DEMO
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:5}
+      minimum-idle: 1
+
+  flyway:
+    # Schema + dữ liệu mẫu + tài khoản demo cho 3 vai trò.
+    locations: classpath:db/migration,classpath:db/seed,classpath:db/demo
+    placeholders:
+      # Bcrypt của mật khẩu demo dùng chung; bắt buộc đặt, không có giá trị mặc định trong repo.
+      demo_password_hash: ${DEMO_PASSWORD_HASH}
+
+  jpa:
+    show-sql: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    com.eventhub.eventhub_backend: INFO
+    org.hibernate.SQL: ERROR
