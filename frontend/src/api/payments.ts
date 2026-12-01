@@ -15,6 +15,27 @@ export interface PaymentUrlDto {
   paymentUrl: string;
   bookingId: string;
   provider: string;
+  /** Mã giao dịch riêng của lần thanh toán này (không còn là bookingId). */
+  txnRef: string;
+  expiresAt: string;
+}
+
+export type PaymentAttemptStatus =
+  | "PENDING"
+  | "SUCCESS"
+  | "SUCCESS_LATE"
+  | "REFUND_REQUIRED"
+  | "FAILED"
+  | "EXPIRED";
+
+/** Kết quả trả về từ return URL của VNPay. */
+export interface PaymentResultDto {
+  bookingId: string;
+  txnRef: string;
+  attemptStatus: PaymentAttemptStatus;
+  bookingStatus: string;
+  /** Tiền đã về nhưng không giao được vé; EventHub đã tạo yêu cầu hoàn tiền. */
+  refundRequired: boolean;
 }
 
 export interface PaymentDto {
@@ -42,9 +63,9 @@ export async function createPaymentUrlApi(payload: CreatePaymentUrlPayload): Pro
   });
 }
 
-export async function vnpayCallbackApi(queryString: string): Promise<PaymentDto> {
+export async function vnpayCallbackApi(queryString: string): Promise<PaymentResultDto> {
   const cleanQuery = queryString.startsWith("?") ? queryString.substring(1) : queryString;
-  return fetchApi<PaymentDto>(`/api/v1/payments/vnpay-callback?${cleanQuery}`, {
+  return fetchApi<PaymentResultDto>(`/api/v1/payments/vnpay-callback?${cleanQuery}`, {
     method: "GET",
   });
 }

@@ -3,6 +3,7 @@ package com.eventhub.eventhub_backend.notification.service.Impl;
 import com.eventhub.eventhub_backend.booking.entity.Booking;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.notification.service.QRCodeService;
+import com.eventhub.eventhub_backend.refund.entity.RefundReason;
 import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
@@ -187,6 +188,51 @@ public class EmailServiceImpl implements EmailService {
         } catch (Exception e) {
             log.error("Failed to resend ticket email to {}: {}", recipientEmail, e.getMessage(), e);
         }
+    }
+
+    @Override
+    public void sendRefundNoticeEmail(Booking booking, BigDecimal amount, RefundReason reason) {
+        if (booking == null || booking.getCustomer() == null) {
+            log.warn("Cannot send refund notice email: booking or customer is null");
+            return;
+        }
+        String recipientEmail = booking.getCustomer().getEmail();
+        String customerName = booking.getCustomer().getFullName() != null ? booking.getCustomer().getFullName() : "Quý khách";
+        String bookingId = booking.getId();
+        String amountText = amount != null ? CURRENCY_FORMATTER.format(amount) : "";
+        String reasonText = switch (reason) {
+            case NO_INVENTORY -> "Thanh toán của bạn đến sau khi hết thời gian giữ chỗ và vé đã được bán hết.";
+            case EVENT_UNAVAILABLE -> "Sự kiện đã bị hủy hoặc không còn mở bán khi thanh toán của bạn được ghi nhận.";
+            case DUPLICATE_PAYMENT -> "Đơn hàng này đã được thanh toán trước đó; khoản thanh toán sau là khoản trùng.";
+        };
+
+        dispatchAfterCommit(() -> {
+            String subject = "[EventHub] Thông báo hoàn tiền cho đơn " + bookingId;
+            String html = String.format("""
+                <!DOCTYPE html>
+                <html lang="vi"><head><meta charset="UTF-8"><title>Hoàn tiền EventHub</title></head>
+                <body style="font-family:'Segoe UI', Tahoma, sans-serif; background:#f1f5f9; padding:30px 10px;">
+                  <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:28px 24px;">
+                    <h1 style="margin:0 0 16px; font-size:22px; color:#0f172a;">EventHub</h1>
+                    <p>Xin chào <strong>%s</strong>,</p>
+                    <p>EventHub đã nhận được khoản thanh toán <strong>%s</strong> cho đơn <strong>%s</strong> nhưng không thể phát vé.</p>
+                    <p>%s</p>
+                    <p>Chúng tôi đã tạo yêu cầu hoàn lại toàn bộ số tiền. Bạn sẽ nhận thêm email khi tiền được hoàn về tài khoản.</p>
+                    <p style="font-size:13px; color:#64748b;">Cần hỗ trợ? Liên hệ support@eventhub.vn và cung cấp mã đơn ở trên.</p>
+                  </div>
+                </body></html>
+                """, customerName, amountText, bookingId, reasonText);
+            try {
+                if (mailEnabled) {
+                    sendHtmlEmail(recipientEmail, subject, html);
+                    log.info("Refund notice email sent to {}", recipientEmail);
+                } else {
+                    log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
+                }
+            } catch (Exception e) {
+                log.error("Failed to send refund notice email to {}: {}", recipientEmail, e.getMessage(), e);
+            }
+        });
     }
 
     /**

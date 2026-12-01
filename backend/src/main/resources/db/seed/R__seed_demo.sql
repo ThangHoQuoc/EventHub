@@ -146,8 +146,8 @@ SET price = EXCLUDED.price, quantity = EXCLUDED.quantity, sold_quantity = EXCLUD
 
 -- 4. TẠO CÁC ĐƠN HÀNG MẪU (BOOKINGS, ITEMS, PAYMENTS, ISSUED TICKETS)
 -- Đơn hàng 1: Khách hàng Nguyễn Văn An mua 2 vé AI Bootcamp (CONFIRMED)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-001', 'usr-customer-01', 598000.00, 'CONFIRMED', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-001', 'usr-customer-01', 598000.00, 'CONFIRMED', NOW() - INTERVAL '3 days' + INTERVAL '15 minutes', NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)
@@ -166,8 +166,8 @@ ON CONFLICT (id) DO NOTHING;
 
 
 -- Đơn hàng 2: Trần Thị Bích mua vé Đêm nhạc Indie (CONFIRMED & ĐÃ CHECK-IN TẠI QUẦY)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-002', 'usr-customer-02', 250000.00, 'CONFIRMED', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-002', 'usr-customer-02', 250000.00, 'CONFIRMED', NOW() - INTERVAL '2 days' + INTERVAL '15 minutes', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)
@@ -184,8 +184,8 @@ ON CONFLICT (id) DO NOTHING;
 
 
 -- Đơn hàng 3: Lê Quang Cường đặt vé chạy Trail Đà Lạt đang chờ chuyển khoản (PENDING_PAYMENT cho Admin đối soát)
-INSERT INTO bookings (id, customer_id, total_amount, status, created_at, updated_at)
-VALUES ('bk-demo-003', 'usr-customer-03', 650000.00, 'PENDING_PAYMENT', NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '30 minutes')
+INSERT INTO bookings (id, customer_id, total_amount, status, hold_expires_at, created_at, updated_at)
+VALUES ('bk-demo-003', 'usr-customer-03', 650000.00, 'PENDING_PAYMENT', NOW() - INTERVAL '30 minutes' + INTERVAL '15 minutes', NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '30 minutes')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO booking_items (id, booking_id, ticket_type_id, quantity, unit_price, subtotal, created_at, updated_at)

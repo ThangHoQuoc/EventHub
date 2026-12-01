@@ -39,6 +39,10 @@ public enum ErrorCode {
 
     TICKET_NOT_FOUND(1015, "Ticket not found", HttpStatus.NOT_FOUND),
 
+    BOOKING_NOT_PAYABLE(1016, "Booking can no longer be paid", HttpStatus.BAD_REQUEST),
+
+    PAYMENT_WINDOW_TOO_SHORT(1017, "Booking hold expires too soon to start a new payment", HttpStatus.BAD_REQUEST),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

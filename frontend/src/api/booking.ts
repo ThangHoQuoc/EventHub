@@ -29,6 +29,8 @@ export interface BookingDto {
   status: BookingStatus;
   totalAmount: number;
   createdAt: string;
+  /** Hạn giữ chỗ. Link VNPay hết hạn đúng mốc này. */
+  holdExpiresAt?: string;
   items: BookingItemDto[];
 }
 

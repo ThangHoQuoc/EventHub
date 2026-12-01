@@ -107,7 +107,7 @@ class BookingConcurrencyTest {
                     .quantity(10).soldQuantity(4).event(event).build();
             em.persist(type);
             Booking booking = Booking.builder().customer(user).status(BookingStatus.PENDING_PAYMENT)
-                    .totalAmount(new BigDecimal("20.00")).build();
+                    .holdExpiresAt(Instant.now().plusSeconds(900)).totalAmount(new BigDecimal("20.00")).build();
             BookingItem item = BookingItem.builder().booking(booking).ticketType(type)
                     .quantity(2).unitPrice(BigDecimal.TEN).subtotal(new BigDecimal("20.00")).build();
             booking.setItems(List.of(item));
@@ -115,7 +115,7 @@ class BookingConcurrencyTest {
             em.flush();
             bookingId = booking.getId(); ticketTypeId = type.getId();
             eventId = event.getId(); userId = user.getId();
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
                     .setParameter("created", expiryCutoff.minusSeconds(60))
                     .setParameter("id", bookingId).executeUpdate();
         });
@@ -271,7 +271,8 @@ class BookingConcurrencyTest {
     private void createOtherBooking() {
         tx.executeWithoutResult(status -> {
             Booking other = Booking.builder().customer(em.find(User.class, userId))
-                    .status(BookingStatus.PENDING_PAYMENT).totalAmount(new BigDecimal("20.00")).build();
+                    .status(BookingStatus.PENDING_PAYMENT).holdExpiresAt(Instant.now().plusSeconds(900))
+                    .totalAmount(new BigDecimal("20.00")).build();
             other.setItems(List.of(BookingItem.builder().booking(other)
                     .ticketType(em.find(TicketType.class, ticketTypeId)).quantity(2)
                     .unitPrice(BigDecimal.TEN).subtotal(new BigDecimal("20.00")).build()));
@@ -279,7 +280,7 @@ class BookingConcurrencyTest {
             em.flush();
             otherBookingId = other.getId();
             // Hai chỗ này đã được tính trong soldQuantity=4 của fixture ban đầu.
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
                     .setParameter("created", expiryCutoff.minusSeconds(60))
                     .setParameter("id", otherBookingId).executeUpdate();
         });

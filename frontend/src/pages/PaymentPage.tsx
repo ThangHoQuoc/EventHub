@@ -6,7 +6,9 @@ import { RequestState } from "../components/ui/RequestState";
 import { getBookingDetailApi } from "../api/booking";
 import { createPaymentUrlApi } from "../api/payments";
 import { useApiResource } from "../hooks/useApiResource";
+import { useHoldDeadline } from "../hooks/useHoldDeadline";
 import { formatCurrency } from "../utils/format";
+import { formatRemaining } from "../utils/paymentHold";
 import { LineIcon } from "../components/ui/LineIcon";
 
 type PaymentMethod = "VNPAY" | "MANUAL_TRANSFER";
@@ -29,9 +31,11 @@ export function PaymentPage() {
   );
 
   const booking = resource.data;
+  const hold = useHoldDeadline(booking?.status === "PENDING_PAYMENT" ? booking.holdExpiresAt : null);
+  const canStartOnlinePayment = hold.window === "open" || hold.window === "unknown";
 
   async function handleOnlinePayment() {
-    if (!booking) return;
+    if (!booking || !canStartOnlinePayment) return;
     setSubmitting(true);
     setErrorMsg("");
     try {
@@ -94,6 +98,25 @@ export function PaymentPage() {
         <div className="ev-payment-content-stack">
           {/* Chi tiết đơn */}
           <BookingDetails booking={booking} />
+
+          {booking.status === "PENDING_PAYMENT" && hold.seconds !== null && (
+            <div className={`ev-hold-countdown is-${hold.window}`} role="status">
+              <LineIcon name="clock" />
+              {hold.window === "expired" ? (
+                <span>Đã hết thời gian giữ chỗ. Vui lòng đặt lại vé.</span>
+              ) : hold.window === "closing" ? (
+                <span>
+                  Chỉ còn <strong className="mono">{formatRemaining(hold.seconds)}</strong>, không đủ để mở
+                  phiên thanh toán VNPay mới. Nếu bạn đã thanh toán, hãy chờ xác nhận.
+                </span>
+              ) : (
+                <span>
+                  Vé được giữ cho bạn trong <strong className="mono">{formatRemaining(hold.seconds)}</strong>.
+                  Phiên VNPay sẽ hết hạn cùng lúc.
+                </span>
+              )}
+            </div>
+          )}
 
           {booking.status === "CONFIRMED" ? (
             <div className="ev-payment-already-confirmed">
@@ -262,7 +285,7 @@ export function PaymentPage() {
                 {method === "VNPAY" ? (
                   <button
                     className="ev-payment-submit-btn"
-                    disabled={submitting}
+                    disabled={submitting || !canStartOnlinePayment}
                     onClick={handleOnlinePayment}
                     type="button"
                   >

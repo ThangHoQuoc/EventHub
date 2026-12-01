@@ -2500,6 +2500,36 @@ body {
   gap: 24px;
 }
 
+/* Đồng hồ giữ chỗ ở trang thanh toán (mốc từ server: holdExpiresAt) */
+.ev-hold-countdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--eh-brand-light-border);
+  background: var(--eh-brand-light);
+  color: var(--eh-brand-dark);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ev-hold-countdown strong.mono {
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-hold-countdown.is-closing {
+  border-color: var(--eh-amber-border);
+  background: var(--eh-amber-light);
+  color: #92400e;
+}
+
+.ev-hold-countdown.is-expired {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
 .ev-payment-methods-card {
   background: #ffffff;
   border: 1px solid var(--eh-border);

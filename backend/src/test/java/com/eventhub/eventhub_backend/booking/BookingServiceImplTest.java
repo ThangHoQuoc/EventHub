@@ -287,7 +287,7 @@ class BookingServiceImplTest {
         TicketType ticketType = booking.getItems().getFirst().getTicketType();
         ticketType.setSoldQuantity(27);
 
-        when(bookingRepository.findByStatusAndCreatedAtBefore(BookingStatus.PENDING_PAYMENT, expiresBefore))
+        when(bookingRepository.findByStatusAndHoldExpiresAtBefore(BookingStatus.PENDING_PAYMENT, expiresBefore))
                 .thenReturn(List.of(booking));
         when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(ticketType));
 

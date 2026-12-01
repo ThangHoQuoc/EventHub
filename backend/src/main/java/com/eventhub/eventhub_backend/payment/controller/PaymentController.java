@@ -5,8 +5,10 @@ import com.eventhub.eventhub_backend.common.response.ApiResponse;
 import com.eventhub.eventhub_backend.payment.dto.request.ConfirmPaymentRequest;
 import com.eventhub.eventhub_backend.payment.dto.request.CreatePaymentUrlRequest;
 import com.eventhub.eventhub_backend.payment.dto.response.PaymentResponse;
+import com.eventhub.eventhub_backend.payment.dto.response.PaymentResultResponse;
 import com.eventhub.eventhub_backend.payment.dto.response.PaymentUrlResponse;
 import com.eventhub.eventhub_backend.payment.service.PaymentService;
+import com.eventhub.eventhub_backend.payment.service.VnpayPaymentService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -24,6 +26,7 @@ import java.util.Map;
 public class PaymentController {
 
     PaymentService paymentService;
+    VnpayPaymentService vnpayPaymentService;
 
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/confirm")
@@ -46,7 +49,7 @@ public class PaymentController {
             ipAddress = servletRequest.getRemoteAddr();
         }
 
-        PaymentUrlResponse response = paymentService.createPaymentUrl(request, ipAddress);
+        PaymentUrlResponse response = vnpayPaymentService.createPaymentUrl(request, ipAddress);
 
         return ApiResponse.<PaymentUrlResponse>builder()
                 .code(ErrorCode.SUCCESS.getCode())
@@ -56,10 +59,10 @@ public class PaymentController {
     }
 
     @GetMapping("/vnpay-callback")
-    public ApiResponse<PaymentResponse> vnpayCallback(@RequestParam Map<String, String> queryParams) {
-        PaymentResponse response = paymentService.processVNPayCallback(queryParams);
+    public ApiResponse<PaymentResultResponse> vnpayCallback(@RequestParam Map<String, String> queryParams) {
+        PaymentResultResponse response = vnpayPaymentService.handleReturn(queryParams);
 
-        return ApiResponse.<PaymentResponse>builder()
+        return ApiResponse.<PaymentResultResponse>builder()
                 .code(ErrorCode.SUCCESS.getCode())
                 .message("Payment processed successfully")
                 .result(response)
@@ -68,6 +71,6 @@ public class PaymentController {
 
     @GetMapping("/vnpay-ipn")
     public Map<String, String> vnpayIPN(@RequestParam Map<String, String> queryParams) {
-        return paymentService.processVNPayIPN(queryParams);
+        return vnpayPaymentService.handleIpn(queryParams);
     }
 }

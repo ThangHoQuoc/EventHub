@@ -267,7 +267,7 @@ class WaitlistConcurrencyTest {
         inventory(10);
         pendingBooking(2);
         String entryId = waiting(otherUserId, 2, Instant.now().minusSeconds(60));
-        assertEquals(1, bookings.expirePendingBookings(Instant.now().minusSeconds(900)));
+        assertEquals(1, bookings.expirePendingBookings(Instant.now()));
         assertSold(8);
         List<WaitlistOffer> generated = activeOffers();
         assertEquals(1, generated.size()); assertEquals(entryId, generated.getFirst().getWaitlistEntry().getId());
@@ -440,12 +440,13 @@ class WaitlistConcurrencyTest {
     private String pendingBooking(int quantity) {
         return tx.execute(status -> {
             Booking booking = Booking.builder().customer(em.find(User.class, userId))
-                    .status(BookingStatus.PENDING_PAYMENT).totalAmount(BigDecimal.TEN.multiply(BigDecimal.valueOf(quantity))).build();
+                    .status(BookingStatus.PENDING_PAYMENT).holdExpiresAt(Instant.now().plusSeconds(900))
+                    .totalAmount(BigDecimal.TEN.multiply(BigDecimal.valueOf(quantity))).build();
             booking.setItems(List.of(BookingItem.builder().booking(booking).ticketType(em.find(TicketType.class, typeId))
                     .quantity(quantity).unitPrice(BigDecimal.TEN).subtotal(booking.getTotalAmount()).build()));
             em.persist(booking); em.flush();
-            em.createNativeQuery("update bookings set created_at = :created where id = :id")
-                    .setParameter("created", Instant.now().minusSeconds(1800)).setParameter("id", booking.getId()).executeUpdate();
+            em.createNativeQuery("update bookings set hold_expires_at = :created where id = :id")
+                    .setParameter("created", Instant.now().minusSeconds(900)).setParameter("id", booking.getId()).executeUpdate();
             return booking.getId();
         });
     }

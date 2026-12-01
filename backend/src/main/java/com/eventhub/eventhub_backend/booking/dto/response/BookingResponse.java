@@ -21,5 +21,7 @@ public class BookingResponse {
     BookingStatus status;
     BigDecimal totalAmount;
     Instant createdAt;
+    /** Hạn giữ chỗ; frontend dùng để hiển thị đồng hồ đếm ngược. */
+    Instant holdExpiresAt;
     List<BookingItemResponse> items;
 }

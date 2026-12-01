@@ -13,8 +13,6 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class BookingScheduler {
 
-    private static final long PAYMENT_TIMEOUT_SECONDS = 900;
-
     private final BookingService bookingService;
     private final DistributedLockService lockService;
 
@@ -22,6 +20,6 @@ public class BookingScheduler {
     public void expirePendingBookings() {
         // Nhiều instance: mỗi lượt chỉ một instance chạy. Lease < chu kỳ 60s để khóa mồ côi không chặn lượt sau.
         lockService.tryExecuteWithLock("scheduler:booking-expiry", Duration.ofSeconds(50), () ->
-                bookingService.expirePendingBookings(Instant.now().minusSeconds(PAYMENT_TIMEOUT_SECONDS)));
+                bookingService.expirePendingBookings(Instant.now()));
     }
 }

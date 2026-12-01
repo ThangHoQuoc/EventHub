@@ -7,6 +7,7 @@ import com.eventhub.eventhub_backend.booking.dto.response.BookingResponse;
 import com.eventhub.eventhub_backend.booking.entity.Booking;
 import com.eventhub.eventhub_backend.booking.entity.BookingItem;
 import com.eventhub.eventhub_backend.booking.entity.BookingStatus;
+import com.eventhub.eventhub_backend.booking.event.BookingHoldEndedEvent;
 import com.eventhub.eventhub_backend.booking.repository.BookingRepository;
 import com.eventhub.eventhub_backend.booking.service.BookingService;
 import com.eventhub.eventhub_backend.common.exception.AppException;
@@ -29,8 +30,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,6 +50,10 @@ public class BookingServiceImpl implements BookingService {
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
     private final ApplicationEventPublisher eventPublisher;
+
+    /** Thời gian giữ chỗ cho một đơn chờ thanh toán. */
+    @Value("${eventhub.booking.hold-duration:PT15M}")
+    private Duration holdDuration = Duration.ofMinutes(15);
 
     @Override
     @Transactional
@@ -101,6 +108,7 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setItems(items);
         booking.setTotalAmount(totalAmount);
+        booking.setHoldExpiresAt(Instant.now().plus(holdDuration));
 
         reserveInventory(requestedQuantities);
         Booking savedBooking = bookingRepository.save(booking);
@@ -148,20 +156,21 @@ public class BookingServiceImpl implements BookingService {
         releaseInventory(booking);
         booking.setStatus(BookingStatus.CANCELLED);
         bookingRepository.save(booking);
+        eventPublisher.publishEvent(new BookingHoldEndedEvent(List.of(booking.getId())));
 
         return toResponse(booking);
     }
 
     @Override
     @Transactional
-    public int expirePendingBookings(Instant expiresBefore) {
-        if (expiresBefore == null) {
+    public int expirePendingBookings(Instant now) {
+        if (now == null) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
 
-        List<Booking> expiredBookings = bookingRepository.findByStatusAndCreatedAtBefore(
+        List<Booking> expiredBookings = bookingRepository.findByStatusAndHoldExpiresAtBefore(
                 BookingStatus.PENDING_PAYMENT,
-                expiresBefore
+                now
         );
 
         // Khóa hết Booking trước, rồi trả TicketType theo cùng thứ tự ID cho cả batch.
@@ -174,6 +183,9 @@ public class BookingServiceImpl implements BookingService {
         expiredBookings.forEach(booking -> booking.setStatus(BookingStatus.EXPIRED));
 
         bookingRepository.saveAll(expiredBookings);
+        if (!expiredBookings.isEmpty()) {
+            eventPublisher.publishEvent(new BookingHoldEndedEvent(expiredBookings.stream().map(Booking::getId).toList()));
+        }
 
         return expiredBookings.size();
     }
@@ -283,7 +295,7 @@ public class BookingServiceImpl implements BookingService {
     private BookingResponse toResponse(Booking booking) {
         List<BookingItemResponse> items = booking.getItems() == null ? List.of() : booking.getItems().stream().map(this::toItemResponse).toList();
 
-        return BookingResponse.builder().id(booking.getId()).customerId(booking.getCustomer().getId()).status(booking.getStatus()).totalAmount(booking.getTotalAmount()).createdAt(booking.getCreatedAt()).items(items).build();
+        return BookingResponse.builder().id(booking.getId()).customerId(booking.getCustomer().getId()).status(booking.getStatus()).totalAmount(booking.getTotalAmount()).createdAt(booking.getCreatedAt()).holdExpiresAt(booking.getHoldExpiresAt()).items(items).build();
     }
 
     private BookingItemResponse toItemResponse(BookingItem item) {
