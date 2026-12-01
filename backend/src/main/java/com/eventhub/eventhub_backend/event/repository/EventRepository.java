@@ -23,7 +23,8 @@ public interface EventRepository extends JpaRepository<Event, String>, EventRepo
 
     @Query("SELECT e FROM Event e WHERE (:organizerId IS NULL OR e.organizer.id = :organizerId) " +
            "AND (:status IS NULL OR e.status = :status) " +
-           "AND (:keyword IS NULL OR LOWER(e.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(e.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+           // keyword rỗng thay cho null: PostgreSQL không suy được kiểu của tham số null trong LOWER(CONCAT(...)).
+           "AND (:keyword = '' OR LOWER(e.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(e.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<Event> findByOrganizerAndFilters(@Param("organizerId") String organizerId,
                                           @Param("status") EventStatus status,
                                           @Param("keyword") String keyword,

@@ -158,6 +158,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<BookingResponse> getMyBookings(Pageable pageable) {
 
         requireCustomer();
@@ -169,6 +170,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public BookingResponse getBooking(String bookingId) {
 
         requireCustomer();
@@ -360,6 +362,7 @@ public class BookingServiceImpl implements BookingService {
         return BookingItemResponse.builder().id(item.getId()).ticketTypeId(ticketType.getId()).ticketTypeName(ticketType.getName()).eventId(event.getId()).eventTitle(event.getTitle()).quantity(item.getQuantity()).unitPrice(item.getUnitPrice()).subtotal(item.getSubtotal()).build();
     }
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<BookingResponse> getPendingBookings(Pageable pageable) {
         Page<Booking> page = bookingRepository.findByStatus(BookingStatus.PENDING_PAYMENT, pageable);
         return PageResponse.<BookingResponse>builder()
