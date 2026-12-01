@@ -7,6 +7,9 @@ import { checkInTicketApi } from "../api/organizer";
 import type { TicketDto } from "../api/tickets";
 import { formatDateTime } from "../utils/format";
 
+// Mã vé mẫu chỉ dùng khi chạy dev; build production thay bằng chuỗi rỗng nên nút "Thử quét mã mẫu" bị ẩn.
+const DEMO_TICKET_CODE = import.meta.env.DEV ? "EH-DEMO-98214" : "";
+
 interface ScanLog {
   code: string;
   time: string;
@@ -232,7 +235,7 @@ export function CheckInStationPage() {
   }
 
   function handleDemoScan() {
-    performCheckIn("EH-DEMO-98214");
+    if (DEMO_TICKET_CODE) performCheckIn(DEMO_TICKET_CODE);
   }
 
   function toggleFacingMode() {
@@ -361,21 +364,23 @@ export function CheckInStationPage() {
                 </button>
               )}
 
-              <button
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={handleDemoScan}
-                style={{
-                  fontSize: "12px",
-                  minHeight: "36px",
-                  background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
-                  boxShadow: "0 4px 14px rgba(99, 102, 241, 0.4)",
-                  fontWeight: "800",
-                }}
-                type="button"
-              >
-                <LineIcon name="sparkles" /> Thử quét mã mẫu
-              </button>
+              {DEMO_TICKET_CODE && (
+                <button
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={handleDemoScan}
+                  style={{
+                    fontSize: "12px",
+                    minHeight: "36px",
+                    background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
+                    boxShadow: "0 4px 14px rgba(99, 102, 241, 0.4)",
+                    fontWeight: "800",
+                  }}
+                  type="button"
+                >
+                  <LineIcon name="sparkles" /> Thử quét mã mẫu
+                </button>
+              )}
             </div>
           </section>
 
