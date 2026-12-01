@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,8 @@ import java.util.Map;
  */
 @Slf4j
 @Component
-public class GeminiClient {
+@Order(2)
+public class GeminiClient implements PreferenceModelClient {
 
     private final RestClient restClient;
     private final String apiKey;
@@ -51,6 +53,12 @@ public class GeminiClient {
         this.thinkingBudget = thinkingBudget;
     }
 
+    @Override
+    public String name() {
+        return "Gemini";
+    }
+
+    @Override
     public boolean isEnabled() {
         return apiKey != null && !apiKey.isBlank();
     }
@@ -61,6 +69,7 @@ public class GeminiClient {
      * @throws IllegalStateException khi chưa cấu hình key hoặc Gemini không trả nội dung.
      * @throws org.springframework.web.client.RestClientException khi lỗi mạng/HTTP/timeout.
      */
+    @Override
     public String generateJson(String systemInstruction, String userText) {
         if (!isEnabled()) {
             throw new IllegalStateException("Gemini API key is not configured");

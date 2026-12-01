@@ -35,7 +35,7 @@ class EventMatchAiServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new EventMatchAiServiceImpl(geminiClient, new ObjectMapper());
+        service = new EventMatchAiServiceImpl(java.util.List.of(geminiClient), new ObjectMapper());
     }
 
     @Test
@@ -117,5 +117,23 @@ class EventMatchAiServiceImplTest {
 
         assertThat(prefs.getSource()).isEqualTo("RULE_BASED");
         verify(geminiClient, never()).generateJson(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Claude lỗi thì thử Gemini; Claude chạy được thì không gọi Gemini")
+    void triesClaudeFirstThenGemini() {
+        com.eventhub.eventhub_backend.event.ai.PreferenceModelClient claude =
+                org.mockito.Mockito.mock(com.eventhub.eventhub_backend.event.ai.PreferenceModelClient.class);
+        EventMatchAiServiceImpl chain = new EventMatchAiServiceImpl(java.util.List.of(claude, geminiClient), new ObjectMapper());
+        when(claude.isEnabled()).thenReturn(true);
+        when(claude.generateJson(anyString(), anyString()))
+                .thenThrow(new IllegalStateException("Claude declined the request"))
+                .thenReturn("{\"city\":\"Đà Nẵng\",\"keywords\":[\"nhạc\"]}");
+        when(geminiClient.isEnabled()).thenReturn(true);
+        when(geminiClient.generateJson(anyString(), anyString())).thenReturn("{\"city\":\"Hà Nội\"}");
+
+        assertThat(chain.parsePrompt("show nhạc").getCity()).isEqualTo("Hà Nội");
+        assertThat(chain.parsePrompt("show nhạc").getCity()).isEqualTo("Đà Nẵng");
+        verify(geminiClient, org.mockito.Mockito.times(1)).generateJson(anyString(), anyString());
     }
 }
