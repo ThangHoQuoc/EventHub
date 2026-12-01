@@ -141,6 +141,16 @@ class CheckInFlowTest {
     }
 
     @Test
+    void customerCanListAndOpenOwnTicketsOverHttp() throws Exception {
+        // open-in-view tắt: danh sách vé phải đọc loại vé/sự kiện (lazy) trong transaction.
+        JsonNode list = call(HttpMethod.GET, "/api/v1/tickets", customer, null, 200);
+        assertTrue(list.at("/result/totalElements").asInt() >= 1);
+        JsonNode one = call(HttpMethod.GET, "/api/v1/tickets/" + openTicket.getId(), customer, null, 200);
+        assertEquals(openTicket.getId(), one.at("/result/id").asText());
+        assertFalse(one.at("/result/qrPayload").asText().isBlank());
+    }
+
+    @Test
     void qrScanSucceedsOnceThenReportsWhoAndWhenItWasUsed() throws Exception {
         JsonNode ok = scanQr(organizer, open, qrOf(openTicket));
         assertEquals("OK", ok.at("/result/result").asText());
