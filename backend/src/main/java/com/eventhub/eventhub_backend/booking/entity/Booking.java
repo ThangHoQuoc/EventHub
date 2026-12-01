@@ -1,6 +1,7 @@
 package com.eventhub.eventhub_backend.booking.entity;
 
 import com.eventhub.eventhub_backend.common.entity.BaseEntity;
+import com.eventhub.eventhub_backend.refund.entity.RefundPolicy;
 import com.eventhub.eventhub_backend.payment.entity.Payment;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.user.entity.User;
@@ -39,6 +40,12 @@ public class Booking extends BaseEntity {
      */
     @Column(name = "hold_expires_at", nullable = false)
     Instant holdExpiresAt;
+
+    /** Chính sách hoàn vé của sự kiện tại lúc đặt (chụp lại, không đổi theo sự kiện về sau). */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refund_policy", nullable = false, length = 32)
+    RefundPolicy refundPolicy = RefundPolicy.NO_REFUND;
 
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     List<BookingItem> items;

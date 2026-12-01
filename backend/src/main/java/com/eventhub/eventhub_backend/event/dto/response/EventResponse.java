@@ -36,6 +36,8 @@ public class EventResponse {
 
     Integer maxTicketsPerCustomer;
 
+    com.eventhub.eventhub_backend.refund.entity.RefundPolicy refundPolicy;
+
     Instant createdAt;
 
     Instant updatedAt;

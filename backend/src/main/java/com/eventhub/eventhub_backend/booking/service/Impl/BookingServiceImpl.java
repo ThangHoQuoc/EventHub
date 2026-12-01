@@ -138,6 +138,11 @@ public class BookingServiceImpl implements BookingService {
         enforceCustomerLimits(customerId, eventId, ticketTypes.values().iterator().next().getEvent(), requestedQuantities);
 
         booking.setItems(items);
+        // Chụp chính sách hoàn của sự kiện vào đơn: ban tổ chức đổi chính sách sau đó không ảnh hưởng đơn đã mua.
+        Event bookedEvent = ticketTypes.values().iterator().next().getEvent();
+        if (bookedEvent.getRefundPolicy() != null) {
+            booking.setRefundPolicy(bookedEvent.getRefundPolicy());
+        }
         booking.setTotalAmount(totalAmount);
         booking.setHoldExpiresAt(now.plus(holdDuration));
 

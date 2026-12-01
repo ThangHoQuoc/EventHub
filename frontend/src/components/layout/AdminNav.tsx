@@ -7,7 +7,8 @@ export function AdminNav() {
   const links = [
     { to: "/admin/stats", label: "Thống kê sàn & KPI", icon: "trending" as const },
     { to: "/admin/users", label: "Quản lý Người dùng", icon: "user" as const },
-    { to: "/admin/payments", label: "Đối soát Thanh toán", icon: "card" as const },
+    { to: "/admin/payments", label: "Xác nhận thanh toán", icon: "card" as const },
+    { to: "/admin/reconciliation", label: "Đối soát & hoàn tiền", icon: "bank" as const },
   ];
 
   return (

@@ -7,9 +7,15 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.math.BigDecimal;
+import com.eventhub.eventhub_backend.user.entity.User;
 
-/** Yêu cầu hoàn tiền. Mỗi PaymentAttempt có tối đa một Refund (ràng buộc unique trong DB). */
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Yêu cầu hoàn tiền. Mỗi PaymentAttempt có tối đa một Refund còn hiệu lực (unique index bỏ qua REJECTED).
+ * Trạng thái chỉ đổi qua {@link #transitionTo}, theo {@link RefundStatus#canTransitionTo}.
+ */
 @Getter
 @Setter
 @Builder
@@ -24,8 +30,9 @@ public class Refund extends BaseEntity {
     @JoinColumn(name = "booking_id", nullable = false)
     Booking booking;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "payment_attempt_id", nullable = false, unique = true)
+    /** Lần thanh toán sẽ được hoàn qua cổng; rỗng với đơn xác nhận tay (hoàn bằng chuyển khoản). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payment_attempt_id")
     PaymentAttempt paymentAttempt;
 
     @Column(nullable = false, precision = 38, scale = 2)
@@ -41,4 +48,35 @@ public class Refund extends BaseEntity {
 
     @Column(columnDefinition = "text")
     String note;
+
+    /** Mã giao dịch hoàn của cổng, hoặc mã chuyển khoản khi hoàn tay. */
+    String providerRef;
+
+    @Builder.Default
+    @Column(nullable = false)
+    Integer attempts = 0;
+
+    @Column(columnDefinition = "text")
+    String lastError;
+
+    Instant nextAttemptAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "requested_by")
+    User requestedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "decided_by")
+    User decidedBy;
+
+    Instant decidedAt;
+
+    Instant completedAt;
+
+    public void transitionTo(RefundStatus target) {
+        if (status == null || !status.canTransitionTo(target)) {
+            throw new IllegalStateException("Refund " + getId() + ": " + status + " -> " + target + " is not allowed");
+        }
+        status = target;
+    }
 }

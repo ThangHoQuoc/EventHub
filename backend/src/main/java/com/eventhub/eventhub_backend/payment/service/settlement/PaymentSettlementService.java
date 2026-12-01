@@ -130,7 +130,8 @@ public class PaymentSettlementService {
                     requireRefund(attempt, booking, RefundReason.NO_INVENTORY);
                 }
             }
-            case CONFIRMED -> requireRefund(attempt, booking, RefundReason.DUPLICATE_PAYMENT);
+            // REFUNDED: khách đã hoàn vé, khoản trả thêm cũng phải hoàn.
+            case CONFIRMED, REFUNDED -> requireRefund(attempt, booking, RefundReason.DUPLICATE_PAYMENT);
         }
         return outcome(attempt, booking, false);
     }
@@ -168,13 +169,15 @@ public class PaymentSettlementService {
 
     private void requireRefund(PaymentAttempt attempt, Booking booking, RefundReason reason) {
         attempt.setStatus(PaymentAttemptStatus.REFUND_REQUIRED);
-        Refund refund = refundRepository.findByPaymentAttemptId(attempt.getId()).orElseGet(() -> refundRepository.save(
+        Refund refund = refundRepository.findActiveByPaymentAttemptId(attempt.getId()).orElseGet(() -> refundRepository.save(
                 Refund.builder()
                         .booking(booking)
                         .paymentAttempt(attempt)
                         .amount(attempt.getAmount())
                         .reason(reason)
-                        .status(RefundStatus.REQUESTED)
+                        // Hoàn tiền bắt buộc: tự duyệt, job hoàn tiền gọi cổng ở lượt kế tiếp.
+                        .status(RefundStatus.APPROVED)
+                        .nextAttemptAt(Instant.now())
                         .note("Tự tạo khi nhận thanh toán " + attempt.getTxnRef())
                         .build()));
         log.warn("Payment {} for booking {} cannot be honoured ({}); refund {} requested",

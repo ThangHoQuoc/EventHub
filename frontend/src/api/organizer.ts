@@ -1,5 +1,6 @@
 import { fetchApi } from "./client";
 import type { EventDto, TicketTypeDto, PageResponse } from "./events";
+import type { EventCancellationDto, RefundPolicy } from "./refunds";
 
 export interface CreateEventPayload {
   title: string;
@@ -11,6 +12,7 @@ export interface CreateEventPayload {
   endAt: string;
   /** 1 đến 100; bỏ trống thì backend dùng mặc định 10. */
   maxTicketsPerCustomer?: number;
+  refundPolicy?: RefundPolicy;
 }
 
 export interface CreateTicketTypePayload {
@@ -33,10 +35,19 @@ export async function publishEventApi(eventId: string): Promise<EventDto> {
   });
 }
 
-export async function cancelEventApi(eventId: string): Promise<EventDto> {
-  return fetchApi<EventDto>(`/api/v1/events/${eventId}/cancel`, {
+/**
+ * Yêu cầu hủy sự kiện. Chưa có đơn đã thanh toán thì hủy ngay (status COMPLETED);
+ * có rồi thì chờ admin duyệt (status REQUESTED) vì phải hoàn tiền cho khách.
+ */
+export async function cancelEventApi(eventId: string, reason: string): Promise<EventCancellationDto> {
+  return fetchApi<EventCancellationDto>(`/api/v1/events/${eventId}/cancel`, {
     method: "POST",
+    body: JSON.stringify({ reason }),
   });
+}
+
+export async function getEventCancellationsApi(eventId: string): Promise<EventCancellationDto[]> {
+  return fetchApi<EventCancellationDto[]>(`/api/v1/events/${eventId}/cancellations`, { method: "GET" });
 }
 
 export async function createTicketTypeApi(

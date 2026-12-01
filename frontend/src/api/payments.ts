@@ -4,6 +4,10 @@ export interface ConfirmPaymentPayload {
   bookingId: string;
   provider: string;
   providerTransactionId: string;
+  /** Số tiền thực nhận; backend từ chối nếu khác tổng đơn. */
+  amount: number;
+  /** Lý do xác nhận tay; ghi vào audit log. */
+  reason: string;
 }
 
 export interface CreatePaymentUrlPayload {

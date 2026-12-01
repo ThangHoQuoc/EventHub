@@ -1,6 +1,7 @@
 package com.eventhub.eventhub_backend.event.entity;
 
 import com.eventhub.eventhub_backend.common.entity.BaseEntity;
+import com.eventhub.eventhub_backend.refund.entity.RefundPolicy;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
 import com.eventhub.eventhub_backend.user.entity.User;
 import jakarta.persistence.*;
@@ -51,6 +52,12 @@ public class Event extends BaseEntity {
     @Builder.Default
     @Column(name = "max_tickets_per_customer", nullable = false)
     Integer maxTicketsPerCustomer = DEFAULT_MAX_TICKETS_PER_CUSTOMER;
+
+    /** Mẫu chính sách hoàn vé (mục 2.6); được chụp vào booking lúc đặt. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refund_policy", nullable = false, length = 32)
+    RefundPolicy refundPolicy = RefundPolicy.NO_REFUND;
 
     public static final int DEFAULT_MAX_TICKETS_PER_CUSTOMER = 10;
 

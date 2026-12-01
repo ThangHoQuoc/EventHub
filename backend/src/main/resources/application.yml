@@ -59,8 +59,26 @@ vnpay:
   hash-secret: ${VNPAY_HASH_SECRET:}
   url: ${VNPAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/result}
+  # API merchant (querydr, refund) cho đối soát và hoàn tiền tự động.
+  api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+  # IP máy chủ gửi kèm lệnh querydr/refund (VNPay chỉ ghi nhận, không dùng để xác thực).
+  server-ip: ${VNPAY_SERVER_IP:127.0.0.1}
 
 eventhub:
+  # Tắt mọi job nền mới (outbox email, đối soát, hoàn tiền, hủy sự kiện), ví dụ khi chạy test.
+  jobs:
+    enabled: ${EVENTHUB_JOBS_ENABLED:true}
+  reconciliation:
+    # Chờ IPN chừng này rồi mới hỏi VNPay; hỏi lại mỗi lần cách nhau recheck-interval, tối đa max-checks lần.
+    min-age: PT5M
+    recheck-interval: PT10M
+    max-checks: 12
+  refund:
+    # Số lần gọi cổng tối đa trước khi chuyển FAILED cho admin xử lý.
+    max-attempts: 5
+    stuck-after: PT30M
+  outbox:
+    max-attempts: 8
   ticket:
     # Khóa HMAC ký QR vé (>= 32 ký tự). Bắt buộc lấy từ biến môi trường; đổi khóa thì mọi QR cũ hết hiệu lực.
     qr-secret: ${TICKET_QR_SECRET}

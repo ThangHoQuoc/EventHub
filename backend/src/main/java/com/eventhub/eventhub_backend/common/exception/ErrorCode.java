@@ -59,6 +59,16 @@ public enum ErrorCode {
 
     TICKET_NOT_REISSUABLE(1025, "Only valid tickets can get a new QR code", HttpStatus.BAD_REQUEST),
 
+    PAYMENT_AMOUNT_MISMATCH(1026, "Amount does not match the booking total", HttpStatus.BAD_REQUEST),
+
+    REFUND_NOT_ALLOWED(1027, "This booking cannot be refunded", HttpStatus.BAD_REQUEST),
+
+    REFUND_INVALID_STATE(1028, "This refund cannot be changed in its current status", HttpStatus.CONFLICT),
+
+    EVENT_CANCELLATION_OPEN(1029, "This event already has an open cancellation request", HttpStatus.CONFLICT),
+
+    EVENT_CANCELLATION_INVALID_STATE(1030, "This cancellation request cannot be changed in its current status", HttpStatus.CONFLICT),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

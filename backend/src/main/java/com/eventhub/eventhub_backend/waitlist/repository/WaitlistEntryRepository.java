@@ -35,4 +35,12 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, St
     );
 
     long countByTicketTypeEventIdAndStatus(String eventId, WaitlistEntryStatus status);
+
+    /** Đóng danh sách chờ khi sự kiện bị hủy. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update WaitlistEntry x set x.status = :target, x.updatedAt = CURRENT_TIMESTAMP where x.status in :from "
+            + "and x.ticketType.id in (select t.id from TicketType t where t.event.id = :eventId)")
+    int closeForEvent(@Param("eventId") String eventId,
+                      @Param("from") java.util.Collection<com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntryStatus> from,
+                      @Param("target") com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntryStatus target);
 }

@@ -26,6 +26,8 @@ export type Event = {
   matchReason?: string;
   /** Tối đa vé mỗi khách cho sự kiện; không có thì backend dùng mặc định. */
   maxTicketsPerCustomer?: number;
+  /** Chính sách hoàn vé khi khách đổi ý. */
+  refundPolicy?: "NO_REFUND" | "FLEXIBLE" | "STANDARD";
 };
 
 export type EventMatchPreferences = {

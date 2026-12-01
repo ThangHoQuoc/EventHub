@@ -21,33 +21,44 @@ export function EditEventPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function transition(action: "publish" | "cancel") {
-    if (
-      !event ||
-      lock.current ||
-      dirty ||
-      !window.confirm(
-        action === "publish"
-          ? "Xuất bản sự kiện lên trang Khám phá để mở bán vé chính thức cho khán giả?"
-          : "Hủy sự kiện này? Hành động này sẽ khóa đặt vé và không thể hoàn tác."
-      )
-    )
-      return;
+  async function publish() {
+    if (!event || lock.current || dirty) return;
+    if (!window.confirm("Xuất bản sự kiện lên trang Khám phá để mở bán vé chính thức cho khán giả?")) return;
+    await run(async () => {
+      resource.setData(await publishEventApi(event.id));
+      setMessage("Sự kiện đã được xuất bản chính thức thành công!");
+    });
+  }
 
+  /**
+   * Hủy cần lý do. Chưa có đơn đã thanh toán thì hủy ngay; có rồi thì backend tạo yêu cầu chờ admin duyệt,
+   * vì phải hoàn 100% cho khách.
+   */
+  async function cancel() {
+    if (!event || lock.current || dirty) return;
+    const reason = window.prompt(
+      "Lý do hủy sự kiện (gửi tới admin và khách đã mua vé). Nếu đã có đơn thanh toán, yêu cầu sẽ chờ admin duyệt và mọi khách được hoàn 100%."
+    );
+    if (!reason || !reason.trim()) return;
+    await run(async () => {
+      const result = await cancelEventApi(event.id, reason.trim());
+      if (result.status === "REQUESTED") {
+        setMessage(`Đã gửi yêu cầu hủy. Có ${result.confirmedBookings} đơn đã thanh toán nên cần admin duyệt; sự kiện vẫn mở bán tới khi được duyệt.`);
+      } else {
+        resource.reload();
+        setMessage("Sự kiện đã được hủy.");
+      }
+    });
+  }
+
+  async function run(action: () => Promise<void>) {
     lock.current = true;
     setBusy(true);
     setError("");
     setMessage("");
-
     try {
-      const updated = await (action === "publish" ? publishEventApi(event.id) : cancelEventApi(event.id));
-      resource.setData(updated);
-      setMessage(
-        action === "publish"
-          ? "Sự kiện đã được xuất bản chính thức thành công!"
-          : "Sự kiện đã được chuyển sang trạng thái đã hủy."
-      );
-      setTimeout(() => setMessage(""), 4000);
+      await action();
+      setTimeout(() => setMessage(""), 6000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái sự kiện.");
     } finally {
@@ -155,7 +166,7 @@ export function EditEventPage() {
                   <button
                     className="btn btn-primary"
                     disabled={busy || dirty}
-                    onClick={() => transition("publish")}
+                    onClick={publish}
                     style={{
                       minHeight: "40px",
                       padding: "0 22px",
@@ -190,7 +201,7 @@ export function EditEventPage() {
                   <button
                     className="btn btn-secondary"
                     disabled={busy || dirty}
-                    onClick={() => transition("cancel")}
+                    onClick={cancel}
                     style={{ color: "#dc2626", borderColor: "#fecaca", minHeight: "40px", fontSize: "12px", fontWeight: "700" }}
                     type="button"
                   >

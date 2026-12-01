@@ -5,6 +5,8 @@ import { RequestState } from "../ui/RequestState";
 import { toLocalDateTime } from "../../utils/organizerState";
 import { LineIcon } from "../ui/LineIcon";
 import { formatDate } from "../../utils/format";
+import type { RefundPolicy } from "../../api/refunds";
+import { EVENT_CANCELLED_GUARANTEE, REFUND_POLICIES, refundPolicyDescription, refundPolicyLabel } from "../../utils/refundState";
 
 type Props = {
   initial?: EventDto;
@@ -49,6 +51,7 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
   const [startAt, setStartAt] = useState(toLocalDateTime(initial?.startAt));
   const [endAt, setEndAt] = useState(toLocalDateTime(initial?.endAt));
   const [maxTicketsPerCustomer, setMaxTicketsPerCustomer] = useState(String(initial?.maxTicketsPerCustomer ?? 10));
+  const [refundPolicy, setRefundPolicy] = useState<RefundPolicy>(initial?.refundPolicy ?? "NO_REFUND");
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -82,6 +85,7 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
         startAt: start.toISOString(),
         endAt: end.toISOString(),
         maxTicketsPerCustomer: limit,
+        refundPolicy,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Chưa thể lưu sự kiện.");
@@ -150,6 +154,23 @@ export function EventForm({ initial, onSave, onDirty, disabled }: Props) {
               value={maxTicketsPerCustomer}
             />
             <small>Tính cả vé đang giữ và đã mua. Chống một tài khoản gom hết vé, nhất là vé miễn phí.</small>
+          </div>
+
+          <div className="ev-form-group">
+            <label htmlFor="event-refund-policy">Chính sách hoàn vé khi khách đổi ý *</label>
+            <select
+              id="event-refund-policy"
+              name="refundPolicy"
+              onChange={(e) => setRefundPolicy(e.target.value as RefundPolicy)}
+              value={refundPolicy}
+            >
+              {REFUND_POLICIES.map((p) => (
+                <option key={p} value={p}>{refundPolicyLabel(p)}</option>
+              ))}
+            </select>
+            <small>
+              {refundPolicyDescription(refundPolicy)} {EVENT_CANCELLED_GUARANTEE} Đổi chính sách chỉ áp dụng cho đơn mua sau đó.
+            </small>
           </div>
 
           {isDraft && (

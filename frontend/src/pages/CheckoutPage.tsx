@@ -11,6 +11,7 @@ import { formatCurrency, formatDateTime } from "../utils/format";
 import { LineIcon } from "../components/ui/LineIcon";
 import { TermsModal } from "../components/checkout/TermsModal";
 import { REFUND_POLICY_SHORT } from "../content/refundPolicy";
+import { refundPolicyDescription, refundPolicyLabel } from "../utils/refundState";
 import { bookingErrorMessage } from "../utils/bookingErrors";
 
 export function CheckoutPage() {
@@ -167,6 +168,12 @@ export function CheckoutPage() {
               <div className="spec-item">
                 <small>ĐỊA ĐIỂM TỔ CHỨC</small>
                 <span>{resource.data.event.location}</span>
+              </div>
+              <div className="spec-item">
+                <small>CHÍNH SÁCH HOÀN VÉ</small>
+                <span>
+                  {refundPolicyLabel(resource.data.event.refundPolicy)}: {refundPolicyDescription(resource.data.event.refundPolicy)}
+                </span>
               </div>
             </div>
           </section>
