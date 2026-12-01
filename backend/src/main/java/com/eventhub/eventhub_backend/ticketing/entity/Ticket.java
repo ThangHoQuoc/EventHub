@@ -20,11 +20,18 @@ import java.time.Instant;
 @Table(name = "issued_tickets")
 public class Ticket extends BaseEntity {
 
+    /** 26 ký tự Crockford base32, ngẫu nhiên 128 bit. Xem {@code TicketCodes}. */
     @Column(nullable = false, unique = true)
     String ticketCode;
 
+    /** 10 ký tự đầu của ticketCode, để gõ tay tại cổng (luôn tra kèm eventId). */
+    @Column(nullable = false, length = 16)
+    String shortCode;
+
+    /** Tăng khi cấp lại QR; QR mang version cũ bị từ chối. */
+    @Builder.Default
     @Column(nullable = false)
-    String qrPayload;
+    Integer qrVersion = 1;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -43,4 +50,8 @@ public class Ticket extends BaseEntity {
     User customer;
 
     Instant checkedInAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "checked_in_by")
+    User checkedInBy;
 }

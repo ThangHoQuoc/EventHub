@@ -13,10 +13,13 @@ import com.eventhub.eventhub_backend.payment.dto.request.ConfirmPaymentRequest;
 import com.eventhub.eventhub_backend.payment.dto.response.PaymentResponse;
 import com.eventhub.eventhub_backend.payment.service.PaymentService;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
-import com.eventhub.eventhub_backend.ticketing.dto.request.CheckInTicketRequest;
+import com.eventhub.eventhub_backend.checkin.dto.request.CheckInRequest;
+import com.eventhub.eventhub_backend.checkin.dto.response.CheckInResponse;
+import com.eventhub.eventhub_backend.checkin.entity.CheckInResult;
+import com.eventhub.eventhub_backend.checkin.service.CheckInService;
+import com.eventhub.eventhub_backend.ticketing.security.TicketQrSigner;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.ticketing.entity.TicketStatus;
-import com.eventhub.eventhub_backend.ticketing.service.TicketService;
 import com.eventhub.eventhub_backend.user.entity.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.*;
@@ -75,7 +78,8 @@ class BookingConcurrencyTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired BookingService bookings;
     @Autowired PaymentService payments;
-    @Autowired TicketService tickets;
+    @Autowired CheckInService checkIns;
+    @Autowired TicketQrSigner qrSigner;
     // Tắt tác vụ nền để chỉ các transaction do test điều khiển được chạy.
     @MockitoBean BookingScheduler bookingScheduler;
     @MockitoBean EventScheduler eventScheduler;
@@ -126,6 +130,7 @@ class BookingConcurrencyTest {
         SecurityContextHolder.clearContext();
         if (bookingId == null) return;
         tx.executeWithoutResult(status -> {
+            jdbc.update("delete from check_in_logs where event_id = ?", eventId);
             if (otherBookingId != null) em.remove(em.find(Booking.class, otherBookingId));
             em.remove(em.find(Booking.class, bookingId));
             em.flush();
@@ -256,11 +261,15 @@ class BookingConcurrencyTest {
         String[] identifiers = tx.execute(status -> {
             Ticket ticket = em.createQuery("select t from Ticket t where t.booking.id = :id order by t.ticketCode", Ticket.class)
                     .setParameter("id", bookingId).getResultList().getFirst();
-            return new String[]{ticket.getId(), ticket.getTicketCode(), ticket.getQrPayload()};
+            return new String[]{ticket.getId(), ticket.getTicketCode(),
+                    qrSigner.sign(ticket.getId(), eventId, ticket.getQrVersion())};
         });
-        Race result = race(() -> checkIn(CheckInTicketRequest.builder().ticketCode(identifiers[1]).build()),
-                () -> checkIn(CheckInTicketRequest.builder().qrPayload(identifiers[2]).build()));
-        assertSuccess(result.first()); assertInvalidRequest(result.second());
+        Race result = race(() -> checkIn(CheckInRequest.builder().eventId(eventId).ticketCode(identifiers[1]).build()),
+                () -> checkIn(CheckInRequest.builder().eventId(eventId).qrPayload(identifiers[2]).build()));
+        assertSuccess(result.first()); assertSuccess(result.second());
+        assertEquals(CheckInResult.OK, ((CheckInResponse) result.first().value()).getResult());
+        assertEquals(CheckInResult.ALREADY_USED, ((CheckInResponse) result.second().value()).getResult(),
+                "Máy quét thứ hai phải chờ khóa dòng của vé rồi thấy vé đã dùng");
         tx.executeWithoutResult(status -> {
             Ticket ticket = em.find(Ticket.class, identifiers[0]);
             assertEquals(TicketStatus.USED, ticket.getStatus());
@@ -291,9 +300,9 @@ class BookingConcurrencyTest {
                 .provider("TEST_ONLY").providerTransactionId(reference).build());
     }
 
-    private Object checkIn(CheckInTicketRequest request) {
+    private Object checkIn(CheckInRequest request) {
         authenticate(Role.ADMIN);
-        return tickets.checkInTicket(request);
+        return checkIns.scan(request);
     }
 
     private void assertState(BookingStatus expectedStatus, int sold, long paymentCount, long ticketCount) {

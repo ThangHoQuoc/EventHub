@@ -17,6 +17,8 @@ public interface EventRepository extends JpaRepository<Event, String>, EventRepo
 
     List<Event> findByStatus(EventStatus status);
 
+    List<Event> findByOrganizerIdAndStatus(String organizerId, EventStatus status);
+
     List<Event> findByStatusAndEndAtBefore(EventStatus status, Instant time);
 
     @Query("SELECT e FROM Event e WHERE (:organizerId IS NULL OR e.organizer.id = :organizerId) " +

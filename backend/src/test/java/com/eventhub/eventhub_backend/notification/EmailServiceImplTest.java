@@ -197,12 +197,22 @@ class EmailServiceImplTest {
 
         Ticket ticket = Ticket.builder()
                 .ticketCode("EVH-SINGLE-TICKET-01")
-                .qrPayload("EVENTHUB|TICKET|EVH-SINGLE-TICKET-01")
                 .customer(customer)
                 .ticketType(ticketType)
                 .build();
 
-        emailService.sendSingleTicketEmail(ticket);
+        emailService.sendSingleTicketEmail(ticket, "ticket-1.event-1.1.signature");
+        runQueuedMailTasks();
+
+        verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void sendStaffInviteEmail_whenMailEnabled_shouldCallMailSender() {
+        ReflectionTestUtils.setField(emailService, "mailEnabled", true);
+
+        emailService.sendStaffInviteEmail("staff@example.test", "Art <Exhibition>", "Organizer",
+                "http://localhost:5173/staff-invite/token", java.time.Instant.now());
         runQueuedMailTasks();
 
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));

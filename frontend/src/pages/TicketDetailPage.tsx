@@ -4,7 +4,8 @@ import { CustomerLayout } from "../components/customer/CustomerLayout";
 import { QRCode } from "../components/ui/QRCode";
 import { RequestState } from "../components/ui/RequestState";
 import { LineIcon } from "../components/ui/LineIcon";
-import { getTicketDetailApi, resendTicketEmailApi } from "../api/tickets";
+import { getTicketDetailApi, reissueTicketQrApi, resendTicketEmailApi } from "../api/tickets";
+import { formatTicketCode, shortTicketCode } from "../utils/checkIn";
 import { useApiResource } from "../hooks/useApiResource";
 import { formatDateTime } from "../utils/format";
 import { ticketStatusLabel } from "./MyTicketsPage";
@@ -13,6 +14,8 @@ export function TicketDetailPage() {
   const { ticketId } = useParams();
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailStatus, setEmailStatus] = useState<{ message: string; success: boolean } | null>(null);
+  const [reissuing, setReissuing] = useState(false);
+  const [confirmReissue, setConfirmReissue] = useState(false);
 
   const resource = useApiResource(
     () =>
@@ -41,6 +44,28 @@ export function TicketDetailPage() {
       });
     } finally {
       setSendingEmail(false);
+    }
+  };
+
+  const handleReissueQr = async () => {
+    if (!ticket?.id) return;
+    setReissuing(true);
+    setEmailStatus(null);
+    try {
+      await reissueTicketQrApi(ticket.id);
+      setConfirmReissue(false);
+      resource.reload();
+      setEmailStatus({
+        message: "Đã cấp mã QR mới và gửi vào email. Mã QR cũ (kể cả ảnh chụp màn hình) không còn dùng được.",
+        success: true,
+      });
+    } catch (err) {
+      setEmailStatus({
+        message: err instanceof Error ? err.message : "Chưa cấp lại được mã QR. Vui lòng thử lại sau.",
+        success: false,
+      });
+    } finally {
+      setReissuing(false);
     }
   };
 
@@ -131,14 +156,15 @@ export function TicketDetailPage() {
               <div className="ev-master-ticket-stub">
                 <div className="ev-master-qr-wrap">
                   <QRCode
-                    label={`Mã QR vé ${ticket.ticketCode}`}
+                    label={`Mã QR vé ${formatTicketCode(ticket.ticketCode)}`}
                     value={ticket.qrPayload}
                   />
                 </div>
 
                 <div className="ev-master-code-box">
                   <small>MÃ SOÁT VÉ</small>
-                  <strong>{ticket.ticketCode}</strong>
+                  <strong>{shortTicketCode(ticket.ticketCode)}</strong>
+                  <span className="short-code">Mã đầy đủ: {formatTicketCode(ticket.ticketCode)}</span>
                 </div>
 
                 {/* Các nút thao tác */}
@@ -161,6 +187,30 @@ export function TicketDetailPage() {
                     <LineIcon name="mail" />
                     <span>{sendingEmail ? "Đang gửi email..." : "Gửi vé vào Email"}</span>
                   </button>
+
+                  {isValid && (
+                    confirmReissue ? (
+                      <button
+                        className="ev-master-btn secondary"
+                        disabled={reissuing}
+                        onClick={handleReissueQr}
+                        type="button"
+                      >
+                        <LineIcon name="lock" />
+                        <span>{reissuing ? "Đang cấp mã mới..." : "Xác nhận: vô hiệu QR cũ"}</span>
+                      </button>
+                    ) : (
+                      <button
+                        className="ev-master-btn secondary"
+                        onClick={() => setConfirmReissue(true)}
+                        title="Dùng khi lỡ chia sẻ ảnh QR: QR cũ sẽ bị từ chối tại cổng"
+                        type="button"
+                      >
+                        <LineIcon name="lock" />
+                        <span>Cấp lại mã QR</span>
+                      </button>
+                    )
+                  )}
 
                   <button
                     className="ev-master-btn secondary"
@@ -193,13 +243,16 @@ export function TicketDetailPage() {
               </div>
               <ol className="guide-steps-list">
                 <li>
-                  Cổng check-in thường mở đón khách trước giờ khai mạc <strong>45 - 60 phút</strong>.
+                  Cổng check-in mở trước giờ khai mạc tối đa <strong>3 giờ</strong> và đóng khi sự kiện kết thúc.
                 </li>
                 <li>
                   Mở sẵn màn hình vé này hoặc xuất trình mã QR từ email để nhân viên soát vé quét laser nhanh chóng.
                 </li>
                 <li>
                   Tăng độ sáng màn hình điện thoại tối đa để máy quét nhận diện mã QR dễ dàng hơn.
+                </li>
+                <li>
+                  Mỗi mã QR chỉ vào cổng được một lần. Đừng đăng ảnh vé lên mạng; nếu lỡ chia sẻ, bấm <strong>Cấp lại mã QR</strong> để vô hiệu bản cũ.
                 </li>
               </ol>
             </section>

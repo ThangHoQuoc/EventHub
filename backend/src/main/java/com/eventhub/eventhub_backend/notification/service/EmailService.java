@@ -7,6 +7,7 @@ import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 public interface EmailService {
@@ -29,9 +30,21 @@ public interface EmailService {
     /**
      * Gửi lại email cho một vé điện tử cụ thể.
      *
-     * @param ticket Thực thể vé điện tử
+     * @param ticket    Thực thể vé điện tử
+     * @param qrPayload Nội dung QR đã ký của vé (QR không lưu trong DB)
      */
-    void sendSingleTicketEmail(Ticket ticket);
+    void sendSingleTicketEmail(Ticket ticket, String qrPayload);
+
+    /**
+     * Mời một địa chỉ email làm nhân viên soát vé cho sự kiện.
+     *
+     * @param email      Email người được mời
+     * @param eventTitle Tên sự kiện
+     * @param inviterName Người mời
+     * @param inviteLink Link chấp nhận (chứa token một lần)
+     * @param expiresAt  Hạn của link
+     */
+    void sendStaffInviteEmail(String email, String eventTitle, String inviterName, String inviteLink, Instant expiresAt);
 
     /**
      * Báo khách: EventHub đã nhận tiền nhưng không giao được vé, và đã tạo yêu cầu hoàn tiền.

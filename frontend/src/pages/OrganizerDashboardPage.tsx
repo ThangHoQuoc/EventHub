@@ -265,6 +265,12 @@ export function OrganizerDashboardPage() {
                         >
                           Loại vé
                         </Link>
+                        <Link
+                          className="eh-org-btn-action"
+                          to={`/organizer/events/${event.id}/staff`}
+                        >
+                          Nhân viên soát vé
+                        </Link>
                         <button
                           className="eh-org-btn-action is-stats"
                           onClick={() => handleOpenStats(event.id)}

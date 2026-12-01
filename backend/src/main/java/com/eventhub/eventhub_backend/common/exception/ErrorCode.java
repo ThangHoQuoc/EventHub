@@ -51,6 +51,14 @@ public enum ErrorCode {
 
     TOO_MANY_REQUESTS(1021, "Too many requests; slow down", HttpStatus.TOO_MANY_REQUESTS),
 
+    CHECK_IN_UNDO_NOT_ALLOWED(1022, "This check-in can no longer be undone", HttpStatus.BAD_REQUEST),
+
+    STAFF_INVITE_INVALID(1023, "Staff invitation is invalid or has expired", HttpStatus.BAD_REQUEST),
+
+    STAFF_INVITE_EMAIL_MISMATCH(1024, "Sign in with the email address that received this invitation", HttpStatus.FORBIDDEN),
+
+    TICKET_NOT_REISSUABLE(1025, "Only valid tickets can get a new QR code", HttpStatus.BAD_REQUEST),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

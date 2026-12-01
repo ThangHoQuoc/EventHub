@@ -16,7 +16,9 @@ public class TicketResponse {
 
     String id;
     String ticketCode;
+    /** Nội dung QR đã ký HMAC: ticketId.eventId.version.mac */
     String qrPayload;
+    Integer qrVersion;
     TicketStatus status;
     String bookingId;
     String customerId;
