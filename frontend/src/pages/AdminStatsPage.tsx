@@ -71,7 +71,9 @@ export function AdminStatsPage() {
                 {formatCurrency(stats.totalRevenue)}
               </div>
               <span className="eh-org-kpi-sub">
-                Doanh số từ các đơn đã xác nhận
+                {(stats.refundedAmount ?? 0) > 0
+                  ? `Ròng sau hoàn tiền. Gộp ${formatCurrency(stats.grossRevenue ?? stats.totalRevenue)}, đã hoàn ${formatCurrency(stats.refundedAmount ?? 0)}`
+                  : "Doanh số ròng từ các đơn đã thanh toán"}
               </span>
             </div>
 
@@ -88,7 +90,7 @@ export function AdminStatsPage() {
                 <span style={{ fontSize: "16px", fontWeight: "600", color: "var(--eh-text-muted)" }}>vé</span>
               </div>
               <span className="eh-org-kpi-sub">
-                Tổng vé đã xuất qua thanh toán
+                Chỉ vé đã thanh toán{(stats.totalTicketsHeld ?? 0) > 0 ? `; thêm ${stats.totalTicketsHeld} vé đang giữ chờ thanh toán` : ""}
               </span>
             </div>
 

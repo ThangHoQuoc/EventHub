@@ -8,6 +8,7 @@ import { cancelEventApi, getEventApi, publishEventApi, updateEventApi } from "..
 import { useApiResource } from "../hooks/useApiResource";
 import { eventUpdatePayload, rememberEvent } from "../utils/organizerState";
 import { useAuth } from "../context/AuthContext";
+import { bookingErrorMessage } from "../utils/bookingErrors";
 
 export function EditEventPage() {
   const { id } = useParams();
@@ -60,7 +61,7 @@ export function EditEventPage() {
       await action();
       setTimeout(() => setMessage(""), 6000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái sự kiện.");
+      setError(bookingErrorMessage(err, "Không thể cập nhật trạng thái sự kiện."));
     } finally {
       lock.current = false;
       setBusy(false);

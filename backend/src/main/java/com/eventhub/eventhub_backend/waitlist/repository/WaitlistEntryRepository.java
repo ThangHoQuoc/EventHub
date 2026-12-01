@@ -34,6 +34,19 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, St
             Integer quantity
     );
 
+    boolean existsByTicketTypeIdAndStatusAndQuantityLessThanEqual(String ticketTypeId, WaitlistEntryStatus status, Integer quantity);
+
+    /** Vị trí gần đúng trong hàng: số người chờ cùng loại vé vào hàng trước. */
+    @Query("select count(e) from WaitlistEntry e where e.ticketType.id = :typeId and e.status = :status "
+            + "and (e.createdAt < :createdAt or (e.createdAt = :createdAt and e.id < :id))")
+    long countAhead(@Param("typeId") String typeId, @Param("status") WaitlistEntryStatus status,
+                    @Param("createdAt") java.time.Instant createdAt, @Param("id") String id);
+
+    @Query("select e.id from WaitlistEntry e where e.ticketType.id = :typeId and e.status in :statuses")
+    List<String> findIdsByTicketTypeAndStatusIn(@Param("typeId") String typeId, @Param("statuses") Collection<WaitlistEntryStatus> statuses);
+
+    long countByTicketTypeIdAndStatus(String ticketTypeId, WaitlistEntryStatus status);
+
     long countByTicketTypeEventIdAndStatus(String eventId, WaitlistEntryStatus status);
 
     /** Đóng danh sách chờ khi sự kiện bị hủy. */

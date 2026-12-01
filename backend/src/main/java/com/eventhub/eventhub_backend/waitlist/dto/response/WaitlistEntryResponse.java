@@ -22,5 +22,7 @@ public class WaitlistEntryResponse {
     String eventTitle;
     Integer quantity;
     WaitlistEntryStatus status;
+    /** Vị trí gần đúng trong hàng (1 = đầu hàng); chỉ có khi đang WAITING. */
+    Long position;
     Instant createdAt;
 }

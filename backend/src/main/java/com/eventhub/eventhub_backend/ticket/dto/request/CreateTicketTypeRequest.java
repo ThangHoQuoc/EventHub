@@ -31,4 +31,12 @@ public class CreateTicketTypeRequest {
     @Positive
     Integer quantity;
 
+    /** Mở bán từ lúc này (early-bird, mở bán theo đợt). Bỏ trống = bán ngay khi sự kiện công khai. */
+    java.time.Instant saleStartAt;
+
+    /** Đóng bán lúc này. Bỏ trống = đóng lúc sự kiện bắt đầu. */
+    java.time.Instant saleEndAt;
+
+    /** Ẩn khỏi danh sách công khai (vé mời, vé nội bộ); vẫn mua được bằng link trực tiếp. */
+    Boolean hidden;
 }

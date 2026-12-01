@@ -226,7 +226,7 @@ class WaitlistOfferServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.CUSTOMER);
         when(currentUserService.getCurrentUserId()).thenReturn("customer-1");
         stubOffer(offer);
-        when(bookingService.createBooking(any())).thenReturn(bookingResponse);
+        when(bookingService.createBookingFromWaitlistOffer(any())).thenReturn(bookingResponse);
         when(waitlistOfferRepository.save(any(WaitlistOffer.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         WaitlistOfferResponse response = waitlistOfferService.acceptOffer("waitlist-offer-1");
@@ -235,7 +235,7 @@ class WaitlistOfferServiceImplTest {
         assertThat(response.getAcceptedAt()).isNotNull();
         assertThat(response.getBookingId()).isEqualTo("booking-1");
         assertThat(entry.getStatus()).isEqualTo(WaitlistEntryStatus.CONVERTED);
-        verify(bookingService).createBooking(any());
+        verify(bookingService).createBookingFromWaitlistOffer(any());
         verify(waitlistEntryRepository).save(entry);
         verify(waitlistOfferRepository).save(offer);
     }

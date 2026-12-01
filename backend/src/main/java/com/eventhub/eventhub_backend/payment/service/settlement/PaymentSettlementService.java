@@ -122,7 +122,7 @@ public class PaymentSettlementService {
             }
             case EXPIRED, CANCELLED -> {
                 // Chỗ đã trả lại kho. Còn vé thì giữ lại và phát vé, hết thì hoàn tiền.
-                if (!isSellable(booking, paidAt)) {
+                if (!isSellable(booking, paidAt) || saleWindowClosed(booking, paidAt)) {
                     requireRefund(attempt, booking, RefundReason.EVENT_UNAVAILABLE);
                 } else if (reReserveInventory(booking)) {
                     confirm(attempt, booking, provider, providerTransactionId, paidAt, PaymentAttemptStatus.SUCCESS_LATE);
@@ -185,6 +185,11 @@ public class PaymentSettlementService {
         emailService.sendRefundNoticeEmail(booking, refund.getAmount(), reason);
     }
 
+    /** Thanh toán trễ tới khi loại vé đã đóng bán (hoặc tạm dừng): không giữ lại chỗ, hoàn tiền. */
+    private boolean saleWindowClosed(Booking booking, Instant at) {
+        return booking.getItems().stream().anyMatch(item -> item.getTicketType().saleBlockedReason(at) != null);
+    }
+
     private boolean isSellable(Booking booking, Instant at) {
         if (booking.getItems() == null || booking.getItems().isEmpty()) {
             return false;
@@ -204,8 +209,8 @@ public class PaymentSettlementService {
         }
         for (Map.Entry<String, TicketType> entry : locked.entrySet()) {
             TicketType type = entry.getValue();
-            int sold = type.getSoldQuantity() == null ? 0 : type.getSoldQuantity();
-            if (type.getQuantity() == null || type.getQuantity() - sold < quantities.get(entry.getKey())) {
+            // Không lấy phần đang giữ cho lời mời waitlist.
+            if (type.getQuantity() == null || type.publicAvailable() < quantities.get(entry.getKey())) {
                 return false;
             }
         }

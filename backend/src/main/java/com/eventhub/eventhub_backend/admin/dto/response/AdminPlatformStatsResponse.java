@@ -14,8 +14,13 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class AdminPlatformStatsResponse {
 
+    /** Doanh thu thuần = gross − tiền hoàn. */
     BigDecimal totalRevenue;
+    BigDecimal grossRevenue;
+    BigDecimal refundedAmount;
+    /** Vé đã thanh toán (không gồm vé đang giữ). */
     long totalTicketsSold;
+    long totalTicketsHeld;
     long totalActiveEvents;
     long totalUsers;
     List<TopEventStatsDto> topEvents;

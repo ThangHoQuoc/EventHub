@@ -26,4 +26,13 @@ public class UpdateTicketTypeRequest {
 
     @Positive
     Integer quantity;
+
+    java.time.Instant saleStartAt;
+
+    java.time.Instant saleEndAt;
+
+    /** true = tạm dừng bán, false = mở lại. */
+    Boolean salesPaused;
+
+    Boolean hidden;
 }

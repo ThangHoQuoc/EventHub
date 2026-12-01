@@ -26,6 +26,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class EventStatsServiceImplTest {
@@ -33,6 +35,8 @@ class EventStatsServiceImplTest {
     private final EventRepository eventRepository = mock(EventRepository.class);
     private final BookingRepository bookingRepository = mock(BookingRepository.class);
     private final TicketTypeRepository ticketTypeRepository = mock(TicketTypeRepository.class);
+    private final com.eventhub.eventhub_backend.refund.repository.RefundRepository refundRepository =
+            mock(com.eventhub.eventhub_backend.refund.repository.RefundRepository.class);
     private final TicketRepository ticketRepository = mock(TicketRepository.class);
     private final WaitlistEntryRepository waitlistEntryRepository = mock(WaitlistEntryRepository.class);
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
@@ -47,6 +51,7 @@ class EventStatsServiceImplTest {
                 ticketTypeRepository,
                 ticketRepository,
                 waitlistEntryRepository,
+                refundRepository,
                 currentUserService
         );
     }
@@ -70,8 +75,21 @@ class EventStatsServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("org-1");
 
+        // soldQuantity 40 = 35 vé đã thanh toán + 5 vé đang giữ cho đơn chờ thanh toán; 2 vé đã hoàn.
+        when(bookingRepository.sumQuantityByTicketType("event-1", BookingStatus.CONFIRMED))
+                .thenReturn(rows("tt-1", 35L));
+        when(bookingRepository.sumQuantityByTicketType("event-1", BookingStatus.PENDING_PAYMENT))
+                .thenReturn(rows("tt-1", 5L));
+        when(bookingRepository.sumQuantityByTicketType("event-1", BookingStatus.REFUNDED))
+                .thenReturn(rows("tt-1", 2L));
+        when(ticketRepository.countByTicketTypeForEvent("event-1", TicketStatus.USED))
+                .thenReturn(rows("tt-1", 25L));
         when(bookingRepository.sumRevenueByEventIdAndBookingStatus("event-1", BookingStatus.CONFIRMED))
-                .thenReturn(BigDecimal.valueOf(40000000));
+                .thenReturn(BigDecimal.valueOf(35000000));
+        when(bookingRepository.sumRevenueByEventIdAndBookingStatus("event-1", BookingStatus.REFUNDED))
+                .thenReturn(BigDecimal.valueOf(2000000));
+        when(refundRepository.sumAmountForEvent(eq("event-1"), any(), any()))
+                .thenReturn(BigDecimal.valueOf(2000000));
         when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(tt1));
         when(ticketRepository.countByTicketTypeEventIdAndStatus("event-1", TicketStatus.USED)).thenReturn(25L);
         when(waitlistEntryRepository.countByTicketTypeEventIdAndStatus("event-1", WaitlistEntryStatus.WAITING)).thenReturn(8L);
@@ -79,14 +97,27 @@ class EventStatsServiceImplTest {
         EventStatsResponse response = eventStatsService.getEventStats("event-1");
 
         assertThat(response.getTitle()).isEqualTo("Workshop AI 2026");
-        assertThat(response.getTotalRevenue()).isEqualByComparingTo(BigDecimal.valueOf(40000000));
+        assertThat(response.getGrossRevenue()).isEqualByComparingTo(BigDecimal.valueOf(37000000));
+        assertThat(response.getRefundedAmount()).isEqualByComparingTo(BigDecimal.valueOf(2000000));
+        assertThat(response.getTotalRevenue()).isEqualByComparingTo(BigDecimal.valueOf(35000000));
         assertThat(response.getTotalCapacity()).isEqualTo(50L);
-        assertThat(response.getTotalSold()).isEqualTo(40L);
-        assertThat(response.getOccupancyRate()).isEqualTo(80.0);
+        assertThat(response.getTotalSold()).isEqualTo(35L);
+        assertThat(response.getTotalHeld()).isEqualTo(5L);
+        assertThat(response.getTotalRefunded()).isEqualTo(2L);
+        assertThat(response.getOccupancyRate()).isEqualTo(70.0);
         assertThat(response.getCheckedInTickets()).isEqualTo(25L);
         assertThat(response.getWaitingCount()).isEqualTo(8L);
         assertThat(response.getTicketTypes()).hasSize(1);
+        assertThat(response.getTicketTypes().get(0).getSoldQuantity()).isEqualTo(35);
+        assertThat(response.getTicketTypes().get(0).getHeldQuantity()).isEqualTo(5);
+        assertThat(response.getTicketTypes().get(0).getCheckedInQuantity()).isEqualTo(25);
         assertThat(response.getTicketTypes().get(0).getAvailableQuantity()).isEqualTo(10);
+    }
+
+    private static List<Object[]> rows(String id, long value) {
+        List<Object[]> list = new java.util.ArrayList<>();
+        list.add(new Object[]{id, value});
+        return list;
     }
 
     @Test

@@ -9,11 +9,13 @@ import {
   acceptOfferApi,
   getMyOffersApi,
   getMyWaitlistApi,
+  leaveWaitlistApi,
   skipOfferApi,
+  type WaitlistEntryDto,
   type WaitlistOfferDto,
 } from "../api/waitlist";
 import { useApiResource } from "../hooks/useApiResource";
-import { canActOnOffer, entryStatusLabel, offerStatusLabel } from "../utils/waitlistState";
+import { canActOnOffer, canLeaveWaitlist, entryStatusLabel, offerStatusLabel, waitlistPositionLabel } from "../utils/waitlistState";
 import { formatDateTime } from "../utils/format";
 import { bookingErrorMessage } from "../utils/bookingErrors";
 
@@ -39,6 +41,29 @@ export function MyWaitlistPage() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  async function leave(entry: WaitlistEntryDto) {
+    if (lock.current || !canLeaveWaitlist(entry)) return;
+    const prompt = entry.status === "OFFERED"
+      ? "Rời danh sách chờ? Lời mời hiện tại sẽ bị bỏ qua và suất được nhường cho người kế tiếp."
+      : "Rời danh sách chờ cho hạng vé này?";
+    if (!window.confirm(prompt)) return;
+    lock.current = true;
+    setBusy(entry.id);
+    setError("");
+    setMessage("");
+    try {
+      await leaveWaitlistApi(entry.id);
+      entries.reload();
+      offers.reload();
+      setMessage("Đã rời danh sách chờ.");
+    } catch (err) {
+      setError(bookingErrorMessage(err, "Không thể rời danh sách chờ."));
+    } finally {
+      lock.current = false;
+      setBusy("");
+    }
+  }
 
   async function act(offer: WaitlistOfferDto, action: "accept" | "skip") {
     if (lock.current || !canActOnOffer(offer)) return;
@@ -321,6 +346,11 @@ export function MyWaitlistPage() {
                         <p className="eh-queue-sub">
                           Hạng vé: <strong>{entry.ticketTypeName}</strong> (SL: {entry.quantity})
                         </p>
+                        {waitlistPositionLabel(entry) && (
+                          <p className="eh-queue-sub" style={{ fontWeight: 700, color: "var(--eh-brand)" }}>
+                            {waitlistPositionLabel(entry)}
+                          </p>
+                        )}
                       </div>
 
                       <span
@@ -339,6 +369,17 @@ export function MyWaitlistPage() {
 
                     <div className="eh-queue-bottom">
                       <span>Đăng ký: {formatDateTime(entry.createdAt)}</span>
+                      {canLeaveWaitlist(entry) && (
+                        <button
+                          className="btn btn-secondary"
+                          disabled={busy !== ""}
+                          onClick={() => leave(entry)}
+                          style={{ fontSize: "12px", minHeight: "30px", padding: "0 12px", color: "#dc2626", borderColor: "#fecaca" }}
+                          type="button"
+                        >
+                          {busy === entry.id ? "Đang rời..." : "Rời hàng chờ"}
+                        </button>
+                      )}
                       <Link
                         style={{ color: "var(--eh-brand)", fontWeight: "700" }}
                         to={`/events/${entry.eventId}`}

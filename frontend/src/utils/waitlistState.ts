@@ -5,3 +5,13 @@ export const entryStatusLabel = (status: WaitlistEntryStatus) => ({WAITING:"Đan
 export function canActOnOffer(offer: {status: WaitlistOfferStatus; expiresAt: string}, now = Date.now()) {
   return offer.status === "CREATED" && Date.parse(offer.expiresAt) > now;
 }
+
+/** Chỉ rời được khi còn đang chờ hoặc đang có lời mời chưa xử lý. */
+export function canLeaveWaitlist(entry: {status: WaitlistEntryStatus}) {
+  return entry.status === "WAITING" || entry.status === "OFFERED";
+}
+
+export function waitlistPositionLabel(entry: {status: WaitlistEntryStatus; position?: number | null}) {
+  if (entry.status !== "WAITING" || !entry.position || entry.position < 1) return "";
+  return entry.position === 1 ? "Bạn là người kế tiếp trong hàng chờ" : `Vị trí thứ ${entry.position} trong hàng chờ`;
+}

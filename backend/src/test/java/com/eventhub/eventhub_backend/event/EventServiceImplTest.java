@@ -39,6 +39,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class EventServiceImplTest {
 
+    private final com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository ticketTypeRepository =
+            org.mockito.Mockito.mock(com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository.class);
+
     private final EventRepository eventRepository = mock(EventRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final EventMapper eventMapper = Mappers.getMapper(EventMapper.class);
@@ -48,7 +51,8 @@ class EventServiceImplTest {
             eventRepository,
             userRepository,
             eventMapper,
-            currentUserService
+            currentUserService,
+            ticketTypeRepository
     );
 
     @Test
@@ -266,11 +270,31 @@ class EventServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(eventRepository.findById("event-1")).thenReturn(Optional.of(event));
+        when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(
+                com.eventhub.eventhub_backend.ticket.entity.TicketType.builder().quantity(10).soldQuantity(0).build()));
 
         EventResponse response = eventService.publishEvent("event-1");
 
         assertThat(response.getStatus()).isEqualTo(EventStatus.PUBLISHED);
         verify(eventRepository).save(event);
+    }
+
+    @Test
+    void publishEvent_shouldRejectDraftWithoutSellableTicketType() {
+        Event event = createEvent(EventStatus.DRAFT);
+
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
+        when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
+        when(eventRepository.findById("event-1")).thenReturn(Optional.of(event));
+        when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(
+                com.eventhub.eventhub_backend.ticket.entity.TicketType.builder().quantity(10).soldQuantity(0).hidden(true).build(),
+                com.eventhub.eventhub_backend.ticket.entity.TicketType.builder().quantity(10).soldQuantity(0).salesPaused(true).build()));
+
+        assertThatThrownBy(() -> eventService.publishEvent("event-1"))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.EVENT_HAS_NO_TICKET_TYPES);
+        verify(eventRepository, never()).save(any());
     }
 
     @Test

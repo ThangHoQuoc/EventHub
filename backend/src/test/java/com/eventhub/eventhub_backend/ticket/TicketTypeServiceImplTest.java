@@ -40,11 +40,15 @@ class TicketTypeServiceImplTest {
     private final EventRepository eventRepository = mock(EventRepository.class);
     private final TicketTypeMapper ticketTypeMapper = Mappers.getMapper(TicketTypeMapper.class);
 
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher =
+            mock(org.springframework.context.ApplicationEventPublisher.class);
+
     private final TicketTypeServiceImpl ticketTypeService = new TicketTypeServiceImpl(
             currentUserService,
             ticketTypeMapper,
             ticketTypeRepository,
-            eventRepository
+            eventRepository,
+            eventPublisher
     );
 
     @Test
@@ -117,6 +121,7 @@ class TicketTypeServiceImplTest {
         TicketType vip = createTicketType("ticket-type-1", "VIP", event);
 
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
 
         TicketTypeResponse response = ticketTypeService.getTicketTypeById("ticket-type-1");
 
@@ -139,6 +144,7 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(vip, standard));
 
         TicketTypeResponse response = ticketTypeService.updateTicketType("ticket-type-1", request);
@@ -166,6 +172,7 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(vip, standard));
 
         assertThatThrownBy(() -> ticketTypeService.updateTicketType("ticket-type-1", request))
@@ -186,15 +193,57 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
         when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(vip));
 
         assertThatThrownBy(() -> ticketTypeService.updateTicketType("ticket-type-1", request))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.TICKET_QUANTITY_BELOW_RESERVED);
 
         assertThat(vip.getQuantity()).isEqualTo(100);
         verify(ticketTypeRepository, never()).save(vip);
+    }
+
+    @Test
+    void updateTicketType_onPublishedEvent_increasingQuantityWakesWaitlist() {
+        Event event = createDraftEvent();
+        event.setStatus(EventStatus.PUBLISHED);
+        TicketType vip = createTicketType("ticket-type-1", "VIP", event);
+
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
+        when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
+        when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(vip));
+
+        TicketTypeResponse response = ticketTypeService.updateTicketType("ticket-type-1",
+                UpdateTicketTypeRequest.builder().quantity(150).build());
+
+        assertThat(response.getQuantity()).isEqualTo(150);
+        verify(eventPublisher).publishEvent(
+                new com.eventhub.eventhub_backend.ticket.event.TicketAvailabilityChangedEvent("ticket-type-1"));
+    }
+
+    @Test
+    void updateTicketType_onPublishedEvent_shouldRejectQuantityBelowOfferedHolds() {
+        Event event = createDraftEvent();
+        event.setStatus(EventStatus.PUBLISHED);
+        TicketType vip = createTicketType("ticket-type-1", "VIP", event);
+        vip.setOfferedQuantity(5); // 25 đã bán/giữ + 5 đang mời từ waitlist
+
+        when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
+        when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
+        when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByEventId("event-1")).thenReturn(List.of(vip));
+
+        assertThatThrownBy(() -> ticketTypeService.updateTicketType("ticket-type-1",
+                UpdateTicketTypeRequest.builder().quantity(28).build()))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.TICKET_QUANTITY_BELOW_RESERVED);
+        verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
@@ -206,6 +255,7 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
 
         ticketTypeService.deleteTicketType("ticket-type-1");
 
@@ -220,11 +270,12 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-1");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
 
         assertThatThrownBy(() -> ticketTypeService.deleteTicketType("ticket-type-1"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.TICKET_TYPE_IN_USE);
 
         verify(ticketTypeRepository, never()).delete(vip);
     }
@@ -238,6 +289,7 @@ class TicketTypeServiceImplTest {
         when(currentUserService.getCurrentUserRole()).thenReturn(Role.ORGANIZER);
         when(currentUserService.getCurrentUserId()).thenReturn("organizer-2");
         when(ticketTypeRepository.findById("ticket-type-1")).thenReturn(Optional.of(vip));
+        when(ticketTypeRepository.findByIdForUpdate("ticket-type-1")).thenReturn(Optional.of(vip));
 
         assertThatThrownBy(() -> ticketTypeService.deleteTicketType("ticket-type-1"))
                 .isInstanceOf(AppException.class)

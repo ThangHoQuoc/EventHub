@@ -7,6 +7,9 @@ import { Button } from "../ui/Button";
 import { TicketTypeCard } from "./TicketTypeCard";
 import { joinWaitlistApi } from "../../api/waitlist";
 import { useAuth } from "../../context/AuthContext";
+import { bookingErrorMessage } from "../../utils/bookingErrors";
+import { isOnSale, saleStatusLabel } from "../../utils/ticketSaleState";
+import { formatDateTime } from "../../utils/format";
 
 type BookingStickyCardProps = {
   event: Event;
@@ -16,7 +19,8 @@ type BookingStickyCardProps = {
 export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const firstAvailable = ticketTypes.find((item) => item.status !== "SOLD_OUT") ?? ticketTypes[0];
+  const firstAvailable = ticketTypes.find((item) => item.status !== "SOLD_OUT" && isOnSale(item))
+    ?? ticketTypes.find((item) => isOnSale(item)) ?? ticketTypes[0];
   const [selectedId, setSelectedId] = useState(firstAvailable?.id || "");
   const [quantity, setQuantity] = useState(1);
   const [isJoiningWaitlist, setIsJoiningWaitlist] = useState(false);
@@ -28,7 +32,10 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
   // Không cho chọn quá số vé còn lại, cũng không quá giới hạn vé mỗi khách của sự kiện.
   const maxSelectable = Math.max(1, Math.min(selected?.availableQuantity || 1, event.maxTicketsPerCustomer ?? Number.MAX_SAFE_INTEGER));
   const total = useMemo(() => (selected?.price || 0) * quantity, [quantity, selected?.price]);
-  const showWaitlist = event.ticketAvailability === "WAITLIST_AVAILABLE" || event.ticketAvailability === "SOLD_OUT" || isSelectedSoldOut;
+  // Chưa mở bán / hết hạn / tạm dừng: không đặt được và cũng không xếp hàng chờ được.
+  const selectedOffSale = !!selected && !isOnSale(selected);
+  const showWaitlist = !selectedOffSale
+    && (event.ticketAvailability === "WAITLIST_AVAILABLE" || event.ticketAvailability === "SOLD_OUT" || isSelectedSoldOut);
 
   async function handleJoinWaitlist() {
     if (!user) {
@@ -46,7 +53,7 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
       await joinWaitlistApi(selected.id, quantity);
       setWaitlistSuccess(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Chưa thể tham gia danh sách chờ.";
+      const msg = bookingErrorMessage(err, "Chưa thể tham gia danh sách chờ.");
       setWaitlistError(msg);
     } finally {
       setIsJoiningWaitlist(false);
@@ -102,7 +109,16 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
         <p style={{ color: "var(--eh-error)", fontSize: 12, margin: "4px 0" }}>{waitlistError}</p>
       ) : null}
 
-      {!showWaitlist ? (
+      {selectedOffSale ? (
+        <>
+          <p role="status" style={{ fontSize: 13, margin: "4px 0", color: "var(--eh-text-secondary)" }}>
+            {selected!.saleStatus === "NOT_STARTED" && selected!.saleStartAt
+              ? `Loại vé này mở bán lúc ${formatDateTime(selected!.saleStartAt)}.`
+              : `Loại vé này hiện ${saleStatusLabel(selected!.saleStatus).toLowerCase()}.`}
+          </p>
+          <Button disabled>{saleStatusLabel(selected!.saleStatus)}</Button>
+        </>
+      ) : !showWaitlist ? (
         <>
           <div className="total-row">
             <span>Tổng tiền</span>

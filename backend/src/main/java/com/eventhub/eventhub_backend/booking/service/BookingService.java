@@ -11,6 +11,8 @@ public interface BookingService {
 
     BookingResponse createBooking(CreateBookingRequest request);
 
+    BookingResponse createBookingFromWaitlistOffer(CreateBookingRequest request);
+
     PageResponse<BookingResponse> getMyBookings(Pageable pageable);
 
     BookingResponse getBooking(String bookingId);

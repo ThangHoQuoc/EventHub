@@ -20,6 +20,13 @@ export interface CreateTicketTypePayload {
   description?: string;
   price: number;
   quantity: number;
+  /** ISO; bỏ trống thì mở bán ngay khi sự kiện xuất bản. */
+  saleStartAt?: string | null;
+  /** ISO; bỏ trống thì bán tới giờ bắt đầu sự kiện. */
+  saleEndAt?: string | null;
+  hidden?: boolean;
+  /** Chỉ dùng khi cập nhật. */
+  salesPaused?: boolean;
 }
 
 export async function createEventApi(payload: CreateEventPayload): Promise<EventDto> {

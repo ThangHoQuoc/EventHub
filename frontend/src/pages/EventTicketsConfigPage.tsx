@@ -6,7 +6,10 @@ import { LineIcon } from "../components/ui/LineIcon";
 import { createTicketTypeApi, deleteTicketTypeApi, getEventApi, updateTicketTypeApi } from "../api/organizer";
 import { getEventTicketTypes, type TicketTypeDto } from "../api/events";
 import { useApiResource } from "../hooks/useApiResource";
-import { formatTicketPrice, formatDate } from "../utils/format";
+import { formatTicketPrice, formatDate, formatDateTime } from "../utils/format";
+import { bookingErrorMessage } from "../utils/bookingErrors";
+import { toLocalDateTime } from "../utils/organizerState";
+import { buildTicketPayload, minimumQuantity, saleStatusLabel } from "../utils/ticketSaleState";
 
 export function EventTicketsConfigPage() {
   const { id } = useParams();
@@ -22,23 +25,34 @@ export function EventTicketsConfigPage() {
   const [message, setMessage] = useState("");
 
   const isDraft = resource.data?.event.status === "DRAFT";
+  const isPublished = resource.data?.event.status === "PUBLISHED";
+  // Mục 4.3: sau khi xuất bản vẫn sửa được (không giảm dưới số đã bán/giữ/mời), tạm dừng, ẩn, thêm loại vé.
+  const editable = isDraft || isPublished;
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (lock.current || !isDraft) return;
+    if (lock.current || !editable) return;
 
     const form = new FormData(e.currentTarget);
-    const payload = {
-      name: String(form.get("name")).trim(),
-      description: String(form.get("description") ?? ""),
-      price: Number(form.get("price")),
-      quantity: Number(form.get("quantity")),
-    };
-
-    if (!Number.isInteger(payload.quantity) || payload.quantity < 1 || !Number.isFinite(payload.price) || payload.price < 0) {
-      setError("Giá vé không được âm (nhập 0 cho vé miễn phí) và số lượng phát hành là số nguyên dương.");
+    const built = buildTicketPayload(
+      {
+        name: String(form.get("name") ?? ""),
+        description: String(form.get("description") ?? ""),
+        price: String(form.get("price") ?? ""),
+        quantity: String(form.get("quantity") ?? ""),
+        saleStartAt: String(form.get("saleStartAt") ?? ""),
+        saleEndAt: String(form.get("saleEndAt") ?? ""),
+        hidden: form.get("hidden") === "on",
+        salesPaused: form.get("salesPaused") === "on",
+      },
+      editing,
+      resource.data?.event.endAt
+    );
+    if ("error" in built) {
+      setError(built.error);
       return;
     }
+    const payload = built.payload;
 
     lock.current = true;
     setBusy(true);
@@ -56,7 +70,28 @@ export function EventTicketsConfigPage() {
       setMessage("Đã lưu loại vé thành công trên hệ thống!");
       setTimeout(() => setMessage(""), 3500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể lưu loại vé.");
+      setError(bookingErrorMessage(err, "Không thể lưu loại vé."));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function togglePause(ticket: TicketTypeDto) {
+    if (lock.current || !editable) return;
+    const pause = !ticket.salesPaused;
+    if (pause && !window.confirm(`Tạm dừng bán "${ticket.name}"? Đơn đang giữ vẫn được thanh toán bình thường.`)) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await updateTicketTypeApi(ticket.id, { salesPaused: pause });
+      resource.reload();
+      setMessage(pause ? "Đã tạm dừng bán loại vé." : "Đã mở bán lại. Người trong hàng chờ (nếu có) được mời trước.");
+      setTimeout(() => setMessage(""), 3500);
+    } catch (err) {
+      setError(bookingErrorMessage(err, "Không thể cập nhật trạng thái bán."));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -64,7 +99,7 @@ export function EventTicketsConfigPage() {
   }
 
   async function remove(ticket: TicketTypeDto) {
-    if (lock.current || !isDraft || !window.confirm(`Xóa loại vé "${ticket.name}" khỏi sự kiện?`)) return;
+    if (lock.current || !editable || !window.confirm(`Xóa loại vé "${ticket.name}" khỏi sự kiện?`)) return;
 
     lock.current = true;
     setBusy(true);
@@ -78,7 +113,7 @@ export function EventTicketsConfigPage() {
       setMessage("Đã xóa loại vé khỏi hệ thống.");
       setTimeout(() => setMessage(""), 3500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xóa loại vé.");
+      setError(bookingErrorMessage(err, "Không thể xóa loại vé."));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -177,8 +212,30 @@ export function EventTicketsConfigPage() {
           </div>
         )}
 
-        {/* Thông báo nếu không phải DRAFT */}
-        {!isDraft && event && (
+        {/* Thông báo theo trạng thái sự kiện */}
+        {isPublished && (
+          <div
+            style={{
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              padding: "14px 18px",
+              borderRadius: "var(--radius-lg)",
+              fontSize: "13px",
+              color: "#1e40af",
+              fontWeight: "600",
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+            }}
+          >
+            <LineIcon name="alert" />
+            <span>
+              Sự kiện đang mở bán. Bạn vẫn có thể tăng số lượng, đổi giá cho đơn mới, đặt giờ bán, tạm dừng hoặc ẩn loại vé.
+              Không thể giảm dưới số vé đã bán, đang giữ và đang mời từ hàng chờ, và không xóa được loại vé đã có đơn.
+            </span>
+          </div>
+        )}
+        {!editable && event && (
           <div
             style={{
               background: "#fffbeb",
@@ -195,12 +252,12 @@ export function EventTicketsConfigPage() {
           >
             <LineIcon name="alert" />
             <span>
-              <strong>Lưu ý:</strong> Sự kiện đã được xuất bản (<code>{event.status}</code>). Để bảo đảm quyền lợi người đã mua vé, không thể thêm hoặc xóa hạng vé mới.
+              <strong>Lưu ý:</strong> Sự kiện ở trạng thái <code>{event.status}</code> nên không thể chỉnh sửa hạng vé.
             </span>
           </div>
         )}
 
-        <div className="eh-ticket-config-grid" style={{ gridTemplateColumns: isDraft ? "1fr 400px" : "1fr" }}>
+        <div className="eh-ticket-config-grid" style={{ gridTemplateColumns: editable ? "1fr 400px" : "1fr" }}>
           {/* Cột danh sách hạng vé */}
           <section style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "10px" }}>
@@ -217,7 +274,7 @@ export function EventTicketsConfigPage() {
             {types.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                 {types.map((ticket) => {
-                  const remaining = Math.max(0, ticket.quantity - ticket.soldQuantity);
+                  const remaining = ticket.availableQuantity ?? Math.max(0, ticket.quantity - ticket.soldQuantity);
                   const percent = Math.min(100, Math.round((ticket.soldQuantity / ticket.quantity) * 100));
 
                   return (
@@ -234,11 +291,27 @@ export function EventTicketsConfigPage() {
                         </span>
                       </div>
 
+                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", fontSize: "12px", color: "var(--eh-text-secondary)" }}>
+                        <span className={`eh-status-pill ${ticket.saleStatus === "ON_SALE" || !ticket.saleStatus ? "is-confirmed" : "is-pending"}`} style={{ fontSize: "11px", padding: "2px 10px" }}>
+                          {saleStatusLabel(ticket.saleStatus)}
+                        </span>
+                        {ticket.hidden && (
+                          <span className="eh-status-pill is-cancelled" style={{ fontSize: "11px", padding: "2px 10px" }}>Ẩn khỏi trang công khai</span>
+                        )}
+                        {(ticket.saleStartAt || ticket.saleEndAt) && (
+                          <span>
+                            Bán {ticket.saleStartAt ? `từ ${formatDateTime(ticket.saleStartAt)}` : "ngay"}
+                            {ticket.saleEndAt ? ` đến ${formatDateTime(ticket.saleEndAt)}` : " đến giờ bắt đầu sự kiện"}
+                          </span>
+                        )}
+                        {(ticket.offeredQuantity ?? 0) > 0 && <span>Đang mời từ hàng chờ: <strong>{ticket.offeredQuantity}</strong></span>}
+                      </div>
+
                       {/* Tiến độ bán vé */}
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--eh-text-secondary)" }}>
                           <span>
-                            Đã bán: <strong>{ticket.soldQuantity}</strong> / {ticket.quantity} vé
+                            Đã bán/giữ: <strong>{ticket.soldQuantity}</strong> / {ticket.quantity} vé
                           </span>
                           <span>
                             Còn lại: <strong style={{ color: remaining <= 5 ? "#dc2626" : "var(--eh-text-primary)" }}>{remaining} vé</strong> ({percent}%)
@@ -255,8 +328,8 @@ export function EventTicketsConfigPage() {
                         </div>
                       </div>
 
-                      {isDraft && (
-                        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", paddingTop: "10px", borderTop: "1px solid var(--eh-surface-alt)" }}>
+                      {editable && (
+                        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap", paddingTop: "10px", borderTop: "1px solid var(--eh-surface-alt)" }}>
                           <button
                             className="btn btn-secondary"
                             disabled={busy}
@@ -266,6 +339,17 @@ export function EventTicketsConfigPage() {
                           >
                             Chỉnh sửa
                           </button>
+                          {isPublished && (
+                            <button
+                              className="btn btn-secondary"
+                              disabled={busy}
+                              onClick={() => togglePause(ticket)}
+                              style={{ fontSize: "12px", minHeight: "32px", padding: "0 14px", fontWeight: "700" }}
+                              type="button"
+                            >
+                              {ticket.salesPaused ? "Mở bán lại" : "Tạm dừng bán"}
+                            </button>
+                          )}
                           <button
                             className="btn btn-secondary"
                             disabled={busy}
@@ -289,7 +373,7 @@ export function EventTicketsConfigPage() {
           </section>
 
           {/* Form thêm/sửa loại vé */}
-          {isDraft && (
+          {editable && (
             <aside style={{ background: "var(--eh-surface)", padding: "28px", borderRadius: "var(--radius-2xl)", border: "1px solid var(--eh-border)", boxShadow: "var(--eh-shadow-xs)" }}>
               <h3 style={{ fontSize: "17px", fontWeight: "800", margin: "0 0 18px", color: "var(--eh-text-primary)", letterSpacing: "-0.02em" }}>
                 {editing ? `Sửa hạng vé: ${editing.name}` : "Tạo loại vé mới"}
@@ -339,7 +423,7 @@ export function EventTicketsConfigPage() {
                     <input
                       defaultValue={editing?.quantity ?? ""}
                       id="ticket-quantity"
-                      min={1}
+                      min={editing ? Math.max(1, minimumQuantity(editing)) : 1}
                       name="quantity"
                       placeholder="100"
                       required
@@ -347,6 +431,41 @@ export function EventTicketsConfigPage() {
                       type="number"
                     />
                   </div>
+
+                  <div className="ev-form-group">
+                    <label htmlFor="ticket-sale-start">Mở bán từ</label>
+                    <input
+                      defaultValue={toLocalDateTime(editing?.saleStartAt ?? undefined)}
+                      id="ticket-sale-start"
+                      name="saleStartAt"
+                      type="datetime-local"
+                    />
+                  </div>
+
+                  <div className="ev-form-group">
+                    <label htmlFor="ticket-sale-end">Đóng bán lúc</label>
+                    <input
+                      defaultValue={toLocalDateTime(editing?.saleEndAt ?? undefined)}
+                      id="ticket-sale-end"
+                      name="saleEndAt"
+                      type="datetime-local"
+                    />
+                    <small style={{ color: "var(--eh-text-muted)" }}>
+                      Bỏ trống: mở bán ngay khi xuất bản và đóng bán lúc sự kiện bắt đầu. Khi hết giờ bán, hàng chờ của loại vé được đóng.
+                    </small>
+                  </div>
+
+                  <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13px" }}>
+                    <input defaultChecked={editing?.hidden ?? false} name="hidden" type="checkbox" />
+                    Ẩn khỏi trang công khai (ví dụ vé khách mời)
+                  </label>
+
+                  {editing && (
+                    <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13px" }}>
+                      <input defaultChecked={editing.salesPaused ?? false} name="salesPaused" type="checkbox" />
+                      Tạm dừng bán
+                    </label>
+                  )}
 
                   <div style={{ display: "flex", gap: "10px", paddingTop: "8px" }}>
                     <button

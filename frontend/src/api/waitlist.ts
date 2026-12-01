@@ -14,6 +14,8 @@ export interface WaitlistEntryDto {
   quantity: number;
   status: WaitlistEntryStatus;
   createdAt: string;
+  /** Vị trí trong hàng chờ (1 = kế tiếp), chỉ có khi đang WAITING. */
+  position?: number | null;
 }
 
 export interface WaitlistOfferDto {
@@ -88,4 +90,9 @@ export async function skipOfferApi(offerId: string): Promise<WaitlistOfferDto> {
   return fetchApi<WaitlistOfferDto>(`/api/v1/waitlist-offers/${offerId}/skip`, {
     method: "POST",
   });
+}
+
+/** Rời hàng chờ. Nếu đang có lời mời, lời mời bị bỏ qua và chỗ được nhả cho người kế tiếp. */
+export async function leaveWaitlistApi(entryId: string): Promise<WaitlistEntryDto> {
+  return fetchApi<WaitlistEntryDto>(`/api/v1/me/waitlist/${entryId}`, { method: "DELETE" });
 }

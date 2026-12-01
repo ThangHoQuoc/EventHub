@@ -17,9 +17,13 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class AdminStatsServiceImplTest {
+
+    private final com.eventhub.eventhub_backend.refund.repository.RefundRepository refundRepository =
+            org.mockito.Mockito.mock(com.eventhub.eventhub_backend.refund.repository.RefundRepository.class);
 
     private final BookingRepository bookingRepository = mock(BookingRepository.class);
     private final TicketTypeRepository ticketTypeRepository = mock(TicketTypeRepository.class);
@@ -34,14 +38,19 @@ class AdminStatsServiceImplTest {
                 bookingRepository,
                 ticketTypeRepository,
                 eventRepository,
-                userRepository
+                userRepository,
+                refundRepository
         );
     }
 
     @Test
     void getPlatformStats_shouldCalculatePlatformMetricsAndTopEvents() {
         when(bookingRepository.sumTotalAmountByStatus(BookingStatus.CONFIRMED)).thenReturn(BigDecimal.valueOf(15000000));
-        when(ticketTypeRepository.sumSoldQuantity()).thenReturn(250L);
+        when(bookingRepository.sumTotalAmountByStatus(BookingStatus.REFUNDED)).thenReturn(BigDecimal.valueOf(1000000));
+        when(refundRepository.sumAmount(any(), any())).thenReturn(BigDecimal.valueOf(1000000));
+        // Vé đang giữ cho đơn chờ thanh toán không được tính là đã bán.
+        when(bookingRepository.sumQuantityByStatus(BookingStatus.CONFIRMED)).thenReturn(250L);
+        when(bookingRepository.sumQuantityByStatus(BookingStatus.PENDING_PAYMENT)).thenReturn(12L);
         when(eventRepository.countByStatus(EventStatus.PUBLISHED)).thenReturn(8L);
         when(userRepository.count()).thenReturn(120L);
 
@@ -56,15 +65,20 @@ class AdminStatsServiceImplTest {
 
         when(eventRepository.findByStatus(EventStatus.PUBLISHED)).thenReturn(List.of(event1));
         when(bookingRepository.sumRevenueByEventIdAndBookingStatus("e1", BookingStatus.CONFIRMED)).thenReturn(BigDecimal.valueOf(5000000));
+        when(bookingRepository.sumQuantityByEventAndStatus("e1", BookingStatus.CONFIRMED)).thenReturn(45L);
 
         AdminPlatformStatsResponse stats = adminStatsService.getPlatformStats();
 
         assertThat(stats.getTotalRevenue()).isEqualByComparingTo(BigDecimal.valueOf(15000000));
+        assertThat(stats.getGrossRevenue()).isEqualByComparingTo(BigDecimal.valueOf(16000000));
+        assertThat(stats.getRefundedAmount()).isEqualByComparingTo(BigDecimal.valueOf(1000000));
         assertThat(stats.getTotalTicketsSold()).isEqualTo(250L);
+        assertThat(stats.getTotalTicketsHeld()).isEqualTo(12L);
         assertThat(stats.getTotalActiveEvents()).isEqualTo(8L);
         assertThat(stats.getTotalUsers()).isEqualTo(120L);
         assertThat(stats.getTopEvents()).hasSize(1);
         assertThat(stats.getTopEvents().get(0).getTitle()).isEqualTo("Concert 2026");
+        assertThat(stats.getTopEvents().get(0).getSoldTickets()).isEqualTo(45L);
         assertThat(stats.getTopEvents().get(0).getRevenue()).isEqualByComparingTo(BigDecimal.valueOf(5000000));
     }
 }

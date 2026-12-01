@@ -32,4 +32,10 @@ public interface TicketRepository extends JpaRepository<Ticket, String> {
     long countByTicketTypeEventIdAndStatus(String eventId, TicketStatus status);
 
     long countByTicketTypeEventId(String eventId);
+
+    /** [ticketTypeId, count] vé theo trạng thái của một sự kiện. */
+    @org.springframework.data.jpa.repository.Query("select t.ticketType.id, count(t) from Ticket t "
+            + "where t.ticketType.event.id = :eventId and t.status = :status group by t.ticketType.id")
+    List<Object[]> countByTicketTypeForEvent(@org.springframework.data.repository.query.Param("eventId") String eventId,
+                                             @org.springframework.data.repository.query.Param("status") TicketStatus status);
 }
