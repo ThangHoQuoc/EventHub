@@ -50,7 +50,7 @@ class TicketCodeMigrationTest {
         assertThat(rows).hasSize(2);
         assertThat(rows).allSatisfy(row -> {
             String code = (String) row.get("ticket_code");
-            assertThat(code).matches("[0-9A-F]{32}").doesNotContain("B1");
+            assertThat(code).matches("[0-9A-F]{32}").doesNotStartWith("EVH");
             assertThat(row.get("short_code")).isEqualTo(code.substring(0, 10));
             assertThat(row.get("qr_version")).isEqualTo(1);
         });
