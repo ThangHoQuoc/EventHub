@@ -25,6 +25,8 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
 
   const selected = ticketTypes.find((item) => item.id === selectedId) ?? firstAvailable;
   const isSelectedSoldOut = selected?.status === "SOLD_OUT" || (selected?.availableQuantity ?? 0) <= 0;
+  // Không cho chọn quá số vé còn lại, cũng không quá giới hạn vé mỗi khách của sự kiện.
+  const maxSelectable = Math.max(1, Math.min(selected?.availableQuantity || 1, event.maxTicketsPerCustomer ?? Number.MAX_SAFE_INTEGER));
   const total = useMemo(() => (selected?.price || 0) * quantity, [quantity, selected?.price]);
   const showWaitlist = event.ticketAvailability === "WAITLIST_AVAILABLE" || event.ticketAvailability === "SOLD_OUT" || isSelectedSoldOut;
 
@@ -76,12 +78,17 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
         <input
           min={1}
           disabled={isJoiningWaitlist || waitlistSuccess}
-          max={showWaitlist ? undefined : Math.max(1, selected?.availableQuantity || 1)}
-          onChange={(event) => setQuantity(Math.max(1, Math.min(showWaitlist ? 2147483647 : selected?.availableQuantity || 1, Math.floor(Number(event.target.value) || 1))))}
+          max={showWaitlist ? undefined : maxSelectable}
+          onChange={(event) => setQuantity(Math.max(1, Math.min(showWaitlist ? 2147483647 : maxSelectable, Math.floor(Number(event.target.value) || 1))))}
           type="number"
           value={quantity}
         />
       </label>
+      {event.maxTicketsPerCustomer ? (
+        <small style={{ color: "var(--eh-text-secondary)", fontSize: 12 }}>
+          Tối đa {event.maxTicketsPerCustomer} vé mỗi khách cho sự kiện này.
+        </small>
+      ) : null}
 
       {waitlistSuccess ? (
         <div style={{ background: "var(--eh-green-50)", border: "1px solid var(--eh-green-100)", borderRadius: "var(--radius-md)", padding: 14, color: "var(--eh-green)" }}>
@@ -101,7 +108,7 @@ export function BookingStickyCard({ event, ticketTypes }: BookingStickyCardProps
             <span>Tổng tiền</span>
             <strong>{formatTicketPrice(total)}</strong>
           </div>
-          <Button disabled={!selected || quantity > selected.availableQuantity} onClick={() => navigate(`/checkout?eventId=${encodeURIComponent(event.id)}&ticketTypeId=${encodeURIComponent(selected!.id)}&quantity=${quantity}`)}>Đặt vé</Button>
+          <Button disabled={!selected || quantity > selected.availableQuantity || quantity > maxSelectable} onClick={() => navigate(`/checkout?eventId=${encodeURIComponent(event.id)}&ticketTypeId=${encodeURIComponent(selected!.id)}&quantity=${quantity}`)}>Đặt vé</Button>
         </>
       ) : (
         <Button disabled={isJoiningWaitlist || waitlistSuccess} onClick={handleJoinWaitlist}>

@@ -369,6 +369,8 @@ class VnpayPaymentFlowTest {
 
     @Test
     void freeBookingIsConfirmedWithTicketsAndNeverGoesThroughVnpay() {
+        // Mỗi khách chỉ có 1 đơn chờ thanh toán mỗi sự kiện: hủy đơn có phí của fixture trước.
+        bookings.cancelBooking(bookingId);
         String freeTypeId = tx.execute(status -> {
             TicketType free = TicketType.builder().name("Free").price(BigDecimal.ZERO)
                     .quantity(50).soldQuantity(0).event(em.find(Event.class, eventId)).build();

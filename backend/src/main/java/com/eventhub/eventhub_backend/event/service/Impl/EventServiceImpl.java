@@ -51,6 +51,9 @@ public class EventServiceImpl implements EventService {
 
         event.setOrganizer(organizer);
         event.setStatus(EventStatus.DRAFT);
+        if (event.getMaxTicketsPerCustomer() == null) {
+            event.setMaxTicketsPerCustomer(Event.DEFAULT_MAX_TICKETS_PER_CUSTOMER);
+        }
 
         event = eventRepository.save(event);
 
@@ -119,6 +122,11 @@ public class EventServiceImpl implements EventService {
 
             if (request.getLocation() != null) {
                 event.setLocation(request.getLocation());
+            }
+
+            // Giới hạn vé/khách được chỉnh cả khi đang bán; chỉ áp dụng cho đơn mới.
+            if (request.getMaxTicketsPerCustomer() != null) {
+                event.setMaxTicketsPerCustomer(request.getMaxTicketsPerCustomer());
             }
 
         } else {

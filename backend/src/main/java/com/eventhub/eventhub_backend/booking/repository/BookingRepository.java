@@ -30,6 +30,22 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
     List<Booking> findByStatusAndHoldExpiresAtBefore(@Param("status") BookingStatus status,
                                                      @Param("now") Instant now);
 
+    /** Tổng số vé khách đang giữ hoặc đã mua cho một sự kiện. */
+    @Query("SELECT COALESCE(SUM(i.quantity), 0) FROM BookingItem i WHERE i.booking.customer.id = :customerId "
+            + "AND i.ticketType.event.id = :eventId AND i.booking.status IN :statuses")
+    long sumQuantityByCustomerAndEvent(@Param("customerId") String customerId, @Param("eventId") String eventId,
+                                       @Param("statuses") List<BookingStatus> statuses);
+
+    @Query("SELECT COUNT(DISTINCT b.id) FROM Booking b JOIN b.items i WHERE b.customer.id = :customerId "
+            + "AND i.ticketType.event.id = :eventId AND b.status = :status")
+    long countByCustomerAndEventAndStatus(@Param("customerId") String customerId, @Param("eventId") String eventId,
+                                          @Param("status") BookingStatus status);
+
+    /** Số đơn khách để hết hạn kể từ một mốc (đơn tự hủy thì không tính). */
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.customer.id = :customerId AND b.status = :status AND b.holdExpiresAt > :since")
+    long countByCustomerAndStatusSince(@Param("customerId") String customerId, @Param("status") BookingStatus status,
+                                       @Param("since") Instant since);
+
     @Query("SELECT COALESCE(SUM(b.totalAmount), 0) FROM Booking b WHERE b.status = :status")
     BigDecimal sumTotalAmountByStatus(@Param("status") BookingStatus status);
 

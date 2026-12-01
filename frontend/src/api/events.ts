@@ -11,6 +11,8 @@ export interface EventDto {
   endAt: string;
   status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "COMPLETED";
   organizerId: string;
+  /** Tối đa vé mỗi khách cho sự kiện (đang giữ + đã mua). */
+  maxTicketsPerCustomer?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +92,7 @@ export function mapDtoToEvent(dto: EventDto, minPrice?: number): Event {
     priceKnown: minPrice !== undefined,
     status: dto.status,
     ticketAvailability: "UNKNOWN",
+    maxTicketsPerCustomer: dto.maxTicketsPerCustomer,
   };
 }
 

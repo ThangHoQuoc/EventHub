@@ -43,6 +43,14 @@ public enum ErrorCode {
 
     PAYMENT_WINDOW_TOO_SHORT(1017, "Booking hold expires too soon to start a new payment", HttpStatus.BAD_REQUEST),
 
+    TICKET_LIMIT_EXCEEDED(1018, "Ticket limit per customer for this event exceeded", HttpStatus.BAD_REQUEST),
+
+    PENDING_BOOKING_EXISTS(1019, "You already have a booking awaiting payment for this event", HttpStatus.CONFLICT),
+
+    BOOKING_TEMPORARILY_BLOCKED(1020, "Too many unpaid bookings expired recently; try again later", HttpStatus.FORBIDDEN),
+
+    TOO_MANY_REQUESTS(1021, "Too many requests; slow down", HttpStatus.TOO_MANY_REQUESTS),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

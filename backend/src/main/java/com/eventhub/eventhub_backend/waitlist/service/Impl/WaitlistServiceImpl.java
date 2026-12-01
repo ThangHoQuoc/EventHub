@@ -57,6 +57,12 @@ public class WaitlistServiceImpl implements WaitlistService {
 
         validateJoinableTicketType(ticketType);
 
+        // Không cho xếp hàng xin nhiều vé hơn mức được mua: lời mời đó sẽ không bao giờ đổi thành đơn được.
+        Integer limit = ticketType.getEvent().getMaxTicketsPerCustomer();
+        if (limit != null && request.getQuantity() > limit) {
+            throw new AppException(ErrorCode.TICKET_LIMIT_EXCEEDED);
+        }
+
         if (waitlistEntryRepository.existsByCustomerIdAndTicketTypeIdAndStatusIn(
                 customerId,
                 ticketTypeId,
