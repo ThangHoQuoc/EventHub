@@ -3,6 +3,7 @@ package com.eventhub.eventhub_backend.event.service.Impl;
 import com.eventhub.eventhub_backend.common.exception.AppException;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
+import com.eventhub.eventhub_backend.config.CacheConfig;
 import com.eventhub.eventhub_backend.event.dto.request.CreateEventRequest;
 import com.eventhub.eventhub_backend.event.dto.request.EventSearchRequest;
 import com.eventhub.eventhub_backend.event.dto.request.UpdateEventRequest;
@@ -18,6 +19,8 @@ import com.eventhub.eventhub_backend.user.repository.UserRepository;
 import com.eventhub.eventhub_backend.user.service.CurrentUserService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -71,6 +74,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @Cacheable(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, key = "#eventId")
     public EventResponse getPublishedEvent(String eventId) {
 
         Event event = eventRepository.findById(eventId)
@@ -81,6 +85,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, key = "#eventId")
     public EventResponse updateEvent(String eventId, UpdateEventRequest request) {
 
 
@@ -139,6 +144,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, key = "#eventId")
     public EventResponse publishEvent(String eventId) {
 
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new AppException(ErrorCode.EVENT_NOT_FOUND));
@@ -173,6 +179,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, key = "#eventId")
     public EventResponse cancelEvent(String eventId) {
 
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new AppException(ErrorCode.EVENT_NOT_FOUND));
@@ -200,6 +207,8 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Transactional
+    // Scheduler chạy mỗi phút; xóa toàn bộ cache chi tiết để sự kiện vừa hoàn tất không còn hiện PUBLISHED.
+    @CacheEvict(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, allEntries = true)
     public void completeExpiredEvents() {
 
         List<Event> events = eventRepository.findByStatusAndEndAtBefore(EventStatus.PUBLISHED, Instant.now());

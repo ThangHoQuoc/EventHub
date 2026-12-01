@@ -49,8 +49,8 @@ class PaymentServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(vnpayConfig, "vnpTmnCode", "2QXUI4J4");
-        ReflectionTestUtils.setField(vnpayConfig, "vnpHashSecret", "RAOCTRECEAXYZGTRJAHHAHNZGSGKTZXQ");
+        ReflectionTestUtils.setField(vnpayConfig, "vnpTmnCode", "TESTTMN1");
+        ReflectionTestUtils.setField(vnpayConfig, "vnpHashSecret", "TEST_ONLY_VNPAY_HASH_SECRET_0000");
         ReflectionTestUtils.setField(vnpayConfig, "vnpPayUrl", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
         ReflectionTestUtils.setField(vnpayConfig, "vnpReturnUrl", "http://localhost:5173/payment/result");
 

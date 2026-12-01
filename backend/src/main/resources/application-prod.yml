@@ -27,6 +27,13 @@ spring:
       ddl-auto: validate
     show-sql: false
 
+# Không lộ tài liệu API ở production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 logging:
   level:
     com.eventhub.eventhub_backend: WARN

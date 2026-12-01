@@ -24,9 +24,13 @@ spring:
       data-source-properties:
         options: "-c timezone=Asia/Ho_Chi_Minh"
 
+  flyway:
+    # SIT nạp thêm dữ liệu demo (db/seed/R__seed_demo.sql).
+    locations: classpath:db/migration,classpath:db/seed
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
