@@ -15,9 +15,12 @@ import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.common.response.PageResponse;
 import com.eventhub.eventhub_backend.event.entity.Event;
 import com.eventhub.eventhub_backend.event.entity.EventStatus;
+import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
 import com.eventhub.eventhub_backend.ticket.event.TicketAvailabilityChangedEvent;
 import com.eventhub.eventhub_backend.ticket.repository.TicketTypeRepository;
+import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
+import com.eventhub.eventhub_backend.ticketing.service.TicketService;
 import com.eventhub.eventhub_backend.user.entity.Role;
 import com.eventhub.eventhub_backend.user.entity.User;
 import com.eventhub.eventhub_backend.user.repository.UserRepository;
@@ -50,6 +53,8 @@ public class BookingServiceImpl implements BookingService {
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
     private final ApplicationEventPublisher eventPublisher;
+    private final TicketService ticketService;
+    private final EmailService emailService;
 
     /** Thời gian giữ chỗ cho một đơn chờ thanh toán. */
     @Value("${eventhub.booking.hold-duration:PT15M}")
@@ -112,6 +117,16 @@ public class BookingServiceImpl implements BookingService {
 
         reserveInventory(requestedQuantities);
         Booking savedBooking = bookingRepository.save(booking);
+
+        if (totalAmount.signum() == 0) {
+            // Vé miễn phí: không có gì để thanh toán, xác nhận và phát vé ngay trong cùng transaction.
+            // VNPay cũng không nhận giao dịch 0đ, nên đơn 0đ không bao giờ được để ở PENDING_PAYMENT.
+            savedBooking.setStatus(BookingStatus.CONFIRMED);
+            savedBooking = bookingRepository.save(savedBooking);
+            List<TicketResponse> tickets = ticketService.issueTicketsForBooking(savedBooking);
+            // EmailServiceImpl tự hoãn gửi tới sau commit.
+            emailService.sendTicketConfirmationEmail(savedBooking, tickets);
+        }
 
         return toResponse(savedBooking);
     }

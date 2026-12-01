@@ -62,7 +62,9 @@ export function CheckoutPage() {
       const booking = await createBookingApi({
         items: [{ ticketTypeId: selection.ticketTypeId, quantity: selection.quantity }],
       });
-      navigate(`/payment?bookingId=${encodeURIComponent(booking.id)}`, { replace: true });
+      // Đơn miễn phí được xác nhận và phát vé ngay, không có bước thanh toán.
+      const next = booking.status === "CONFIRMED" ? "/payment/result" : "/payment";
+      navigate(`${next}?bookingId=${encodeURIComponent(booking.id)}`, { replace: true });
     } catch (err) {
       setError(
         err instanceof Error
@@ -218,7 +220,13 @@ export function CheckoutPage() {
               disabled={busy || !agreed}
               type="submit"
             >
-              <span>{busy ? "Đang tạo đơn giữ chỗ..." : "Tạo đơn giữ chỗ & Chuyển sang thanh toán"}</span>
+              <span>
+                {busy
+                  ? "Đang tạo đơn..."
+                  : finalTotal === 0
+                    ? "Nhận vé miễn phí"
+                    : "Tạo đơn giữ chỗ & Chuyển sang thanh toán"}
+              </span>
               <LineIcon name="arrow-right" />
             </button>
             <Link

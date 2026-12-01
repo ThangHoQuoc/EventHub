@@ -2,6 +2,11 @@ export function formatCurrency(value: number) {
   return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 }).format(value)}đ`;
 }
 
+/** Giá vé hiển thị cho khách: 0 là "Miễn phí". Không dùng cho số liệu doanh thu. */
+export function formatTicketPrice(value: number) {
+  return value === 0 ? "Miễn phí" : formatCurrency(value);
+}
+
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat("vi-VN", {
     weekday: "long",

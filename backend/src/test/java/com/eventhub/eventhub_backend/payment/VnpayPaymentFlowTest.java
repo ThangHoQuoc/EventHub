@@ -137,13 +137,14 @@ class VnpayPaymentFlowTest {
     void cleanup() {
         if (bookingId == null) return;
         tx.executeWithoutResult(status -> {
-            jdbc.update("delete from refunds where booking_id = ?", bookingId);
-            jdbc.update("delete from payment_attempts where booking_id = ?", bookingId);
-            jdbc.update("delete from issued_tickets where booking_id = ?", bookingId);
-            jdbc.update("delete from payments where booking_id = ?", bookingId);
-            jdbc.update("delete from booking_items where booking_id = ?", bookingId);
-            jdbc.update("delete from bookings where id = ?", bookingId);
-            jdbc.update("delete from ticket_types where id = ?", ticketTypeId);
+            String ofCustomer = "select id from bookings where customer_id = ?";
+            jdbc.update("delete from refunds where booking_id in (" + ofCustomer + ")", userId);
+            jdbc.update("delete from payment_attempts where booking_id in (" + ofCustomer + ")", userId);
+            jdbc.update("delete from issued_tickets where booking_id in (" + ofCustomer + ")", userId);
+            jdbc.update("delete from payments where booking_id in (" + ofCustomer + ")", userId);
+            jdbc.update("delete from booking_items where booking_id in (" + ofCustomer + ")", userId);
+            jdbc.update("delete from bookings where customer_id = ?", userId);
+            jdbc.update("delete from ticket_types where event_id = ?", eventId);
             jdbc.update("delete from events where id = ?", eventId);
             jdbc.update("delete from users where id = ?", userId);
         });
@@ -362,6 +363,36 @@ class VnpayPaymentFlowTest {
         assertEquals(2, tickets());
         assertEquals(1, payments());
         verify(ticketService, times(1)).issueTicketsForBooking(any());
+    }
+
+    // ---------- Vé miễn phí ----------
+
+    @Test
+    void freeBookingIsConfirmedWithTicketsAndNeverGoesThroughVnpay() {
+        String freeTypeId = tx.execute(status -> {
+            TicketType free = TicketType.builder().name("Free").price(BigDecimal.ZERO)
+                    .quantity(50).soldQuantity(0).event(em.find(Event.class, eventId)).build();
+            em.persist(free);
+            return free.getId();
+        });
+
+        var booking = bookings.createBooking(com.eventhub.eventhub_backend.booking.dto.request.CreateBookingRequest.builder()
+                .items(List.of(com.eventhub.eventhub_backend.booking.dto.request.BookingItemRequest.builder()
+                        .ticketTypeId(freeTypeId).quantity(3).build()))
+                .build());
+
+        assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
+        assertEquals(0, booking.getTotalAmount().signum());
+        assertEquals(3, jdbc.queryForObject("select count(*) from issued_tickets where booking_id = ?", Integer.class, booking.getId()));
+        assertEquals(3, jdbc.queryForObject("select sold_quantity from ticket_types where id = ?", Integer.class, freeTypeId));
+        assertEquals(0, jdbc.queryForObject("select count(*) from payments where booking_id = ?", Integer.class, booking.getId()));
+        verify(emailService).sendTicketConfirmationEmail(any(), any());
+        assertError(ErrorCode.BOOKING_NOT_PAYABLE, () -> vnpay.createPaymentUrl(
+                CreatePaymentUrlRequest.builder().bookingId(booking.getId()).build(), "127.0.0.1"));
+        bookings.expirePendingBookings(Instant.now().plusSeconds(3600));
+        assertEquals("CONFIRMED", jdbc.queryForObject("select status from bookings where id = ?", String.class, booking.getId()),
+                "Đơn miễn phí đã xác nhận, scheduler hết hạn không đụng tới");
+        assertEquals(3, jdbc.queryForObject("select sold_quantity from ticket_types where id = ?", Integer.class, freeTypeId));
     }
 
     // ---------- Hỗ trợ ----------

@@ -76,7 +76,7 @@ export function PaymentResultPage() {
                 <div className="ev-status-icon-ring">
                   <LineIcon name="check" />
                 </div>
-                <h1>Thanh toán thành công!</h1>
+                <h1>{booking.totalAmount === 0 ? "Nhận vé thành công!" : "Thanh toán thành công!"}</h1>
                 <p>Cảm ơn bạn. Đơn đặt chỗ đã được xác nhận và vé điện tử đã được phát hành tự động.</p>
               </div>
             )}
