@@ -29,6 +29,8 @@ export function AdminPaymentPage() {
   const [bookingId, setBookingId] = useState("");
   const [provider, setProvider] = useState("MANUAL_TRANSFER");
   const [reference, setReference] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
 
   async function loadPendingBookings() {
     setLoadingPending(true);
@@ -49,7 +51,7 @@ export function AdminPaymentPage() {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (lock.current) return;
-    if (!window.confirm(`Xác nhận duyệt thanh toán cho đơn: ${bookingId}?`)) return;
+    if (!window.confirm(`Xác nhận đã nhận ${formatCurrency(Number(amount))} cho đơn ${bookingId}?`)) return;
 
     lock.current = true;
     setBusy(true);
@@ -60,7 +62,9 @@ export function AdminPaymentPage() {
       const res = await confirmPaymentApi({
         bookingId: bookingId.trim(),
         provider: provider.trim(),
-        providerTransactionId: reference.trim() || `TXN-${Date.now().toString().slice(-6)}`,
+        providerTransactionId: reference.trim(),
+        amount: Number(amount),
+        reason: reason.trim(),
       });
       setPayment(res);
       setHistory((prev) => [
@@ -75,6 +79,8 @@ export function AdminPaymentPage() {
       ]);
       setBookingId("");
       setReference("");
+      setAmount("");
+      setReason("");
       loadPendingBookings();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể xác nhận thanh toán.");
@@ -158,9 +164,43 @@ export function AdminPaymentPage() {
                     id="adm-ref"
                     name="reference"
                     onChange={(e) => setReference(e.target.value)}
-                    placeholder="Tùy chọn: FT263059128..."
+                    placeholder="FT263059128..."
+                    required
                     value={reference}
                   />
+                </div>
+              </div>
+
+              <div className="ev-form-grid-2">
+                <div className="ev-form-group">
+                  <label htmlFor="adm-amount">Số tiền thực nhận (VND) *</label>
+                  <input
+                    disabled={busy}
+                    id="adm-amount"
+                    inputMode="numeric"
+                    min={1}
+                    name="amount"
+                    onChange={(e) => setAmount(e.target.value)}
+                    required
+                    type="number"
+                    value={amount}
+                  />
+                  <small style={{ color: "var(--eh-text-muted)" }}>Phải khớp tổng đơn; lệch thì hệ thống từ chối.</small>
+                </div>
+
+                <div className="ev-form-group">
+                  <label htmlFor="adm-reason">Lý do xác nhận tay *</label>
+                  <input
+                    disabled={busy}
+                    id="adm-reason"
+                    maxLength={500}
+                    name="reason"
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Ví dụ: khách chuyển khoản, đã thấy trong sao kê"
+                    required
+                    value={reason}
+                  />
+                  <small style={{ color: "var(--eh-text-muted)" }}>Ghi vào nhật ký kiểm toán cùng tên bạn.</small>
                 </div>
               </div>
 
@@ -185,7 +225,7 @@ export function AdminPaymentPage() {
 
               <button
                 className="btn btn-primary"
-                disabled={busy || !bookingId.trim()}
+                disabled={busy || !bookingId.trim() || !reference.trim() || !reason.trim() || !(Number(amount) > 0)}
                 style={{
                   justifySelf: "start",
                   background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
@@ -286,6 +326,7 @@ export function AdminPaymentPage() {
                             className="btn btn-primary"
                             onClick={() => {
                               setBookingId(b.id);
+                              setAmount(String(b.totalAmount));
                               window.scrollTo({ top: 120, behavior: "smooth" });
                             }}
                             style={{
@@ -365,7 +406,8 @@ export function AdminPaymentPage() {
             </h3>
             <ol style={{ margin: 0, paddingLeft: "18px", fontSize: "13px", color: "var(--eh-text-secondary)", lineHeight: "1.7", display: "grid", gap: "8px" }}>
               <li>Kiểm tra biến động số dư tài khoản ngân hàng của EventHub.</li>
-              <li>Đối chiếu số tiền thực nhận với giá trị đơn đặt vé.</li>
+              <li>Đối chiếu số tiền thực nhận với giá trị đơn đặt vé; nhập đúng số tiền và lý do (bắt buộc, có lưu nhật ký).</li>
+              <li>Đơn VNPay treo do không nhận được IPN sẽ được job đối soát tự hỏi VNPay mỗi 5 phút; xem ở trang <Link to="/admin/reconciliation">Đối soát &amp; hoàn tiền</Link> trước khi xác nhận tay.</li>
               <li>Nhập mã đơn vào form bên cạnh hoặc bấm nút <strong>Chọn duyệt</strong> từ danh sách đơn chờ.</li>
               <li>Hệ thống tự động chuyển trạng thái đơn sang <code>CONFIRMED</code> và kích hoạt xuất vé điện tử kèm mã QR cho khách.</li>
             </ol>

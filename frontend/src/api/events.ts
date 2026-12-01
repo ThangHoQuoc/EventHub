@@ -1,3 +1,4 @@
+import type { RefundPolicy } from "./refunds";
 import { fetchApi } from "./client";
 
 export interface EventDto {
@@ -13,6 +14,8 @@ export interface EventDto {
   organizerId: string;
   /** Tối đa vé mỗi khách cho sự kiện (đang giữ + đã mua). */
   maxTicketsPerCustomer?: number;
+  /** Chính sách hoàn vé khi khách đổi ý; sự kiện bị hủy luôn hoàn 100%. */
+  refundPolicy?: RefundPolicy;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,6 +96,7 @@ export function mapDtoToEvent(dto: EventDto, minPrice?: number): Event {
     status: dto.status,
     ticketAvailability: "UNKNOWN",
     maxTicketsPerCustomer: dto.maxTicketsPerCustomer,
+    refundPolicy: dto.refundPolicy,
   };
 }
 

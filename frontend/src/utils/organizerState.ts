@@ -7,6 +7,8 @@ export function eventUpdatePayload(event: EventDto, form: CreateEventPayload): P
     return {
       title:form.title, description:form.description, location:form.location,
       ...(form.maxTicketsPerCustomer !== undefined ? { maxTicketsPerCustomer:form.maxTicketsPerCustomer } : {}),
+      // Đổi chính sách hoàn khi đang bán chỉ áp dụng cho đơn mới (đơn cũ đã chụp chính sách lúc mua).
+      ...(form.refundPolicy !== undefined ? { refundPolicy:form.refundPolicy } : {}),
     };
   }
   if (event.status !== "DRAFT") throw new Error("Sự kiện đã đóng và không thể chỉnh sửa.");

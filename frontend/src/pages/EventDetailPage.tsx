@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BookingStickyCard } from "../components/event/BookingStickyCard";
 import { RequestState } from "../components/ui/RequestState";
+import { refundPolicyDescription, refundPolicyLabel } from "../utils/refundState";
 import { LineIcon } from "../components/ui/LineIcon";
 import { getEventTicketTypes, getPublicEventById, mapDtoToEvent } from "../api/events";
 import { useAuth } from "../context/AuthContext";
@@ -133,6 +134,16 @@ export function EventDetailPage() {
                       <div className="ev-meta-text">
                         <span>Địa điểm</span>
                         <strong>{event.location}</strong>
+                      </div>
+                    </div>
+
+                    <div className="ev-quick-meta-item">
+                      <div className="ev-meta-icon">
+                        <LineIcon name="shield" />
+                      </div>
+                      <div className="ev-meta-text">
+                        <span>Hoàn vé: {refundPolicyLabel(event.refundPolicy)}</span>
+                        <strong style={{ fontSize: "12px", fontWeight: 600 }}>{refundPolicyDescription(event.refundPolicy)}</strong>
                       </div>
                     </div>
 

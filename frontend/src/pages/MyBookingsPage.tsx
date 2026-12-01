@@ -7,6 +7,8 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { LineIcon } from "../components/ui/LineIcon";
 import { cancelBookingApi, getMyBookingsApi, type BookingStatus } from "../api/booking";
 import { useApiResource } from "../hooks/useApiResource";
+import { getBookingRefundsApi, getRefundQuoteApi, requestRefundApi } from "../api/refunds";
+import { refundPolicyLabel, refundStatusLabel } from "../utils/refundState";
 import { formatCurrency, formatDateTime } from "../utils/format";
 
 const statusConfig: Record<
@@ -33,6 +35,11 @@ const statusConfig: Record<
     modifier: "is-expired",
     icon: "alert",
   },
+  REFUNDED: {
+    label: "Đã hoàn vé",
+    modifier: "is-cancelled",
+    icon: "alert",
+  },
 };
 
 export function MyBookingsPage() {
@@ -42,6 +49,45 @@ export function MyBookingsPage() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState("");
+  // Trạng thái hoàn tiền theo đơn, hiện ngay dưới các nút.
+  const [refundInfo, setRefundInfo] = useState<Record<string, string>>({});
+
+  async function requestRefund(id: string) {
+    if (busy) return;
+    setBusy(id);
+    setError("");
+    try {
+      const quote = await getRefundQuoteApi(id);
+      if (!quote.eligible) {
+        setRefundInfo((m) => ({ ...m, [id]: `Không hoàn được: ${quote.blockedReason ?? "không đủ điều kiện"}.` }));
+        return;
+      }
+      const ok = window.confirm(
+        `Chính sách "${refundPolicyLabel(quote.policy)}": bạn được hoàn ${quote.percent}%, tức ${formatCurrency(quote.amount)}. ` +
+          "Khi yêu cầu được duyệt, toàn bộ vé của đơn sẽ bị hủy. Gửi yêu cầu?"
+      );
+      if (!ok) return;
+      const note = window.prompt("Lý do (không bắt buộc)") ?? undefined;
+      const refund = await requestRefundApi(id, note);
+      setRefundInfo((m) => ({ ...m, [id]: `Đã gửi yêu cầu hoàn ${formatCurrency(refund.amount)}: ${refundStatusLabel(refund.status)}.` }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không gửi được yêu cầu hoàn.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function showRefunds(id: string) {
+    try {
+      const list = await getBookingRefundsApi(id);
+      const text = list.length === 0
+        ? "Chưa có yêu cầu hoàn nào."
+        : list.map((r) => `${formatCurrency(r.amount)}: ${refundStatusLabel(r.status)}`).join(" · ");
+      setRefundInfo((m) => ({ ...m, [id]: text }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không tải được trạng thái hoàn.");
+    }
+  }
 
   const allBookings = resource.data?.content ?? [];
   const pendingCount = allBookings.filter((b) => b.status === "PENDING_PAYMENT").length;
@@ -298,10 +344,32 @@ export function MyBookingsPage() {
                           >
                             <LineIcon name="ticket" /> Mở vé của tôi
                           </Link>
+                          <button
+                            className="btn btn-secondary"
+                            disabled={busy === booking.id}
+                            onClick={() => requestRefund(booking.id)}
+                            style={{ fontSize: "12px" }}
+                            type="button"
+                          >
+                            Yêu cầu hoàn vé
+                          </button>
+                          <button className="btn btn-secondary" onClick={() => showRefunds(booking.id)} style={{ fontSize: "12px" }} type="button">
+                            Trạng thái hoàn
+                          </button>
                         </>
                       )}
 
-                      {(booking.status === "CANCELLED" || booking.status === "EXPIRED") && booking.items[0]?.eventId && (
+                      {booking.status === "REFUNDED" && (
+                        <button className="btn btn-secondary" onClick={() => showRefunds(booking.id)} style={{ fontSize: "12px" }} type="button">
+                          Xem tiến độ hoàn tiền
+                        </button>
+                      )}
+
+                      {refundInfo[booking.id] && (
+                        <small role="status" style={{ flexBasis: "100%", color: "var(--eh-text-secondary)" }}>{refundInfo[booking.id]}</small>
+                      )}
+
+                      {(booking.status === "CANCELLED" || booking.status === "EXPIRED" || booking.status === "REFUNDED") && booking.items[0]?.eventId && (
                         <Link
                           className="btn btn-secondary"
                           style={{ fontSize: "12px" }}

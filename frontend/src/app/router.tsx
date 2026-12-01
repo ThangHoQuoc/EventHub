@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { RequireAuth } from "../components/auth/RequireAuth";
 import { EmptyState } from "../components/ui/EmptyState";
 import { AdminPaymentPage } from "../pages/AdminPaymentPage";
+import { AdminReconciliationPage } from "../pages/AdminReconciliationPage";
 import { AdminStatsPage } from "../pages/AdminStatsPage";
 import { AdminUsersPage } from "../pages/AdminUsersPage";
 import { App } from "./App";
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
       { path: "admin/stats", element: <RequireAuth roles={["ADMIN"]}><AdminStatsPage /></RequireAuth> },
       { path: "admin/users", element: <RequireAuth roles={["ADMIN"]}><AdminUsersPage /></RequireAuth> },
       { path: "admin/payments", element: <RequireAuth roles={["ADMIN"]}><AdminPaymentPage /></RequireAuth> },
+      { path: "admin/reconciliation", element: <RequireAuth roles={["ADMIN"]}><AdminReconciliationPage /></RequireAuth> },
       // Customer Portal
       { path: "my-tickets", element: <RequireAuth roles={["CUSTOMER"]}><MyTicketsPage /></RequireAuth> },
       { path: "my-tickets/:ticketId", element: <RequireAuth roles={["CUSTOMER"]}><TicketDetailPage /></RequireAuth> },
