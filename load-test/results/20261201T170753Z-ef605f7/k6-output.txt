@@ -1,0 +1,29 @@
+time="2026-12-01T17:08:08Z" level=info msg="EVENT_ID=05a26059-0e48-4d65-bb5e-14b21856558d TICKET_TYPE_ID=86fd9834-15ae-47fd-ab08-db57621dc18c STOCK=100 CUSTOMERS=300" source=console
+time="2026-12-01T17:08:09Z" level=info msg="EVENT_ID=05a26059-0e48-4d65-bb5e-14b21856558d TICKET_TYPE_ID=86fd9834-15ae-47fd-ab08-db57621dc18c" source=console
+
+     ✓ không có lỗi kỹ thuật (5xx/timeout)
+     ✓ đọc loại vé 200
+
+     booking_latency.......................: avg=656.86ms min=34.68ms  med=581.54ms p(90)=1.11s    p(95)=1.26s    p(99)=1.47s    max=1.61s  
+     booking_ok............................: 100     6.240848/s
+     booking_rejected_not_enough_tickets...: 200     12.481696/s
+   ✓ booking_technical_errors..............: 0       0/s
+     checks................................: 100.00% 600 out of 600
+     data_received.........................: 855 kB  53 kB/s
+     data_sent.............................: 478 kB  30 kB/s
+     http_req_blocked......................: avg=76.68ms  min=753ns    med=4.41µs   p(90)=21.58ms  p(95)=1.01s    p(99)=1.02s    max=1.02s  
+     http_req_connecting...................: avg=76.43ms  min=0s       med=0s       p(90)=21.16ms  p(95)=1.01s    p(99)=1.02s    max=1.02s  
+     http_req_duration.....................: avg=301.48ms min=5.83ms   med=162.51ms p(90)=856.54ms p(95)=1s       p(99)=1.31s    max=1.61s  
+       { expected_response:true }..........: avg=213.17ms min=5.83ms   med=144.35ms p(90)=523.06ms p(95)=707.76ms p(99)=971.96ms max=1.15s  
+     ✓ { name:create_booking }.............: avg=656.86ms min=34.68ms  med=581.54ms p(90)=1.11s    p(95)=1.26s    p(99)=1.47s    max=1.61s  
+     http_req_failed.......................: 16.61%  200 out of 1204
+     http_req_receiving....................: avg=1.45ms   min=21.94µs  med=505.32µs p(90)=3.59ms   p(95)=5.62ms   p(99)=8.82ms   max=105.2ms
+     http_req_sending......................: avg=2.2ms    min=3.58µs   med=23.07µs  p(90)=195.12µs p(95)=1.47ms   p(99)=69.27ms  max=91.27ms
+     http_req_tls_handshaking..............: avg=0s       min=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s     
+     http_req_waiting......................: avg=297.82ms min=5.67ms   med=161.19ms p(90)=854.08ms p(95)=986.69ms p(99)=1.29s    max=1.61s  
+     http_reqs.............................: 1204    75.13981/s
+     iteration_duration....................: avg=1.25s    min=203.51ms med=1.31s    p(90)=1.58s    p(95)=1.6s     p(99)=1.65s    max=1.74s  
+     iterations............................: 300     18.722544/s
+     vus...................................: 43      min=0           max=288
+     vus_max...............................: 300     min=300         max=300
+

@@ -1,33 +1,39 @@
 # Kiểm thử tải và tính nhất quán của booking
 
-Thư mục này chứa kịch bản k6 tham khảo cho luồng đặt vé. Đây chưa phải bộ benchmark đã được nghiệm thu.
+Thư mục này chứa kịch bản k6 cho luồng đặt vé, truy vấn đối chiếu DB và các kết quả đã đo.
 
 ## Phạm vi bằng chứng
 
-Repository chưa có artifact đo gốc đi kèm các con số 320+ RPS, p95 128 ms hoặc tỷ lệ lỗi 0% từng ghi trong tài liệu này. Không dùng các con số đó trong CV hoặc mô tả khả năng chịu tải cho đến khi tái lập và lưu kết quả. Không có một ngưỡng SLA chung được chứng minh cho dự án.
+Chỉ các con số có thư mục kết quả trong `results/` (kèm commit, máy và truy vấn đối chiếu DB) mới được dùng. Kiểm thử cạnh tranh ở database (test JUnit) và kiểm thử tải HTTP (k6) là hai loại bằng chứng khác nhau.
 
-Các ngưỡng trong script là mục tiêu thử nghiệm, không phải số liệu hệ thống đã đạt. Kiểm thử cạnh tranh ở database và kiểm thử tải HTTP cung cấp các loại bằng chứng khác nhau.
+## Kịch bản k6: mở bán vé (mục 5.1)
 
-## Kịch bản k6 hiện tại
+`booking-stress-test.js` mô phỏng một đợt mở bán: N khách khác nhau cùng đặt vào một loại vé có ít chỗ hơn N.
 
-`booking-stress-test.js` tăng tải đến 80 virtual users, gọi API sự kiện và tạo booking. Trước khi sử dụng cần kiểm tra các giới hạn sau:
+- Ở `setup()`, script tự tạo sự kiện và loại vé qua API, rồi xuất bản. ID lấy từ phản hồi, không cố định trong script.
+- Mỗi khách có tài khoản và token riêng, sinh ngay trong lần chạy. Không có token nào trong repo.
+- Mỗi kết quả được phân loại theo mã lỗi nghiệp vụ trong body (`code`): thành công, hết vé (1035/1036), từ chối khác, và lỗi kỹ thuật (5xx/timeout).
+- Script **không** tự kết luận về bán vượt. Kết luận đó đến từ `reconcile.sql`: truy vấn đối chiếu `quantity`, `sold_quantity` với tổng `booking_items` đang giữ hoặc đã trả tiền.
 
-- Event ID và TicketType ID đang cố định trong script, phải khớp dữ liệu thử.
-- Token mặc định là placeholder; cần `TEST_TOKEN` hợp lệ của CUSTOMER. Không ghi token vào repository hoặc artifact public.
-- Lệnh đọc sự kiện hiện chưa gửi token trong khi endpoint đó yêu cầu xác thực; cần điều chỉnh trước khi coi là bài đo hợp lệ.
-- Script gom lỗi 400/409 thành từ chối hết vé mà chưa kiểm tra mã lỗi nghiệp vụ.
-- Counter mang tên oversell hiện đếm phản hồi 5xx; nó không đối chiếu tồn kho/booking trong database và không chứng minh overselling bằng 0.
+`run-load-test.sh` chạy trọn bộ:
 
-Chỉ chạy trên môi trường thử có thể khôi phục dữ liệu. Kịch bản tạo booking thật và làm thay đổi tồn kho.
+1. Tạo một organizer thử và nâng role bằng SQL.
+2. Chạy k6.
+3. Chạy truy vấn đối chiếu.
+4. Ghi `report.md`, `environment.txt` (commit, CPU, RAM, phiên bản, cấu hình pool), `k6-summary.json` và `reconcile.json` vào `results/<thời điểm>-<commit>/`.
 
-Sau khi sửa các giới hạn trên, từ thư mục gốc, với k6 đã được cài và biến `TEST_TOKEN` có sẵn trong shell:
+Script thoát với mã khác 0 khi đối chiếu DB thất bại.
 
-```powershell
-$env:API_URL = 'http://localhost:8080'
-k6 run --summary-export=tmp/k6-summary.json load-test/booking-stress-test.js
+**Chỉ chạy trên DB thử có thể bỏ dữ liệu.** Script tạo tài khoản, sự kiện và đơn thật.
+
+```bash
+# Backend đang chạy và trỏ vào DB thử; DATABASE_URL là DB đó.
+DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/eventhub_loadtest \
+CUSTOMERS=1000 STOCK=100 BACKEND_PROFILE=prod NOTES="mô tả máy" \
+  ./load-test/run-load-test.sh
 ```
 
-Tạo thư mục output trước khi xuất báo cáo. Không đưa credential hay dữ liệu tài khoản thật vào bản kết quả chia sẻ.
+Kết quả đã đo và cách đọc: [results/README.md](results/README.md). Các con số 320+ RPS và p95 128 ms từng ghi trước đây chưa từng có artifact đo, nên **không** dùng.
 
 ## Kiểm thử đồng thời PostgreSQL
 
