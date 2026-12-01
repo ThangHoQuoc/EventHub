@@ -39,7 +39,16 @@ export interface TicketTypeDto {
   quantity: number;
   soldQuantity: number;
   availableQuantity?: number;
+  /** Số vé đang giữ cho lời mời waitlist (mục 4.4). */
+  offeredQuantity?: number;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
+  salesPaused?: boolean;
+  hidden?: boolean;
+  saleStatus?: TicketSaleStatus;
 }
+
+export type TicketSaleStatus = "ON_SALE" | "NOT_STARTED" | "ENDED" | "PAUSED";
 
 export async function getPublicEvents(params: {
   page?: number;

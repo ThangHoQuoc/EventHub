@@ -26,8 +26,14 @@ export interface TopEventStatsDto {
 }
 
 export interface AdminPlatformStatsDto {
+  /** Doanh thu ròng = gross - đã hoàn. */
   totalRevenue: number;
+  grossRevenue?: number;
+  refundedAmount?: number;
+  /** Chỉ vé đã thanh toán. */
   totalTicketsSold: number;
+  /** Vé đang giữ cho đơn chờ thanh toán. */
+  totalTicketsHeld?: number;
   totalActiveEvents: number;
   totalUsers: number;
   topEvents: TopEventStatsDto[];
@@ -38,7 +44,12 @@ export interface TicketTypeStatsDto {
   name: string;
   price: number;
   quantity: number;
+  /** Đã thanh toán. */
   soldQuantity: number;
+  heldQuantity?: number;
+  offeredQuantity?: number;
+  checkedInQuantity?: number;
+  refundedQuantity?: number;
   availableQuantity: number;
   occupancyRate: number;
 }
@@ -47,9 +58,16 @@ export interface EventStatsDto {
   eventId: string;
   title: string;
   status: string;
+  /** Doanh thu ròng = gross - đã hoàn. */
   totalRevenue: number;
+  grossRevenue?: number;
+  refundedAmount?: number;
   totalCapacity: number;
+  /** Chỉ vé đã thanh toán. */
   totalSold: number;
+  totalHeld?: number;
+  totalOffered?: number;
+  totalRefunded?: number;
   occupancyRate: number;
   checkedInTickets: number;
   waitingCount: number;

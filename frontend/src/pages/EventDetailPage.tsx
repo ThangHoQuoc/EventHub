@@ -54,8 +54,10 @@ export function EventDetailPage() {
         .then((types) => {
           if (active) {
             setTicketTypes(
-              types.map((t) => {
-                const availableQuantity = Math.max(0, t.quantity - t.soldQuantity);
+              // Loại vé ẩn (vé mời) không hiện cho khách, kể cả khi chủ sự kiện đang xem trang công khai.
+              types.filter((t) => !t.hidden).map((t) => {
+                // Backend trừ cả phần đang giữ cho lời mời hàng chờ (mục 4.4).
+                const availableQuantity = Math.max(0, t.availableQuantity ?? t.quantity - t.soldQuantity);
                 return {
                   ...t,
                   description: t.description ?? "",

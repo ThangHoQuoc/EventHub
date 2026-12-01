@@ -373,16 +373,26 @@ export function OrganizerDashboardPage() {
                 {/* 3 Metric Cards */}
                 <div className="eh-stats-kpi-3">
                   <div className="eh-stats-card-mini is-revenue">
-                    <small>Tổng Doanh Thu</small>
+                    <small>Doanh Thu Ròng</small>
                     <strong>{formatCurrency(selectedEventStats.totalRevenue)}</strong>
+                    {(selectedEventStats.refundedAmount ?? 0) > 0 && (
+                      <span style={{ fontSize: "11px", color: "var(--eh-text-muted)", marginTop: "4px", display: "block" }}>
+                        Gộp {formatCurrency(selectedEventStats.grossRevenue ?? selectedEventStats.totalRevenue)}, đã hoàn {formatCurrency(selectedEventStats.refundedAmount ?? 0)}
+                      </span>
+                    )}
                   </div>
 
                   <div className="eh-stats-card-mini is-rate">
                     <small>Tỷ Lệ Lấp Đầy</small>
                     <strong>{selectedEventStats.occupancyRate}%</strong>
                     <span style={{ fontSize: "11px", color: "var(--eh-text-muted)", marginTop: "4px", display: "block" }}>
-                      {selectedEventStats.totalSold}/{selectedEventStats.totalCapacity} vé đã bán
+                      {selectedEventStats.totalSold}/{selectedEventStats.totalCapacity} vé đã thanh toán
                     </span>
+                    {((selectedEventStats.totalHeld ?? 0) > 0 || (selectedEventStats.totalOffered ?? 0) > 0 || (selectedEventStats.totalRefunded ?? 0) > 0) && (
+                      <span style={{ fontSize: "11px", color: "var(--eh-text-muted)", display: "block" }}>
+                        Đang giữ {selectedEventStats.totalHeld ?? 0} · Mời từ hàng chờ {selectedEventStats.totalOffered ?? 0} · Đã hoàn {selectedEventStats.totalRefunded ?? 0}
+                      </span>
+                    )}
                   </div>
 
                   <div className="eh-stats-card-mini">
@@ -429,7 +439,10 @@ export function OrganizerDashboardPage() {
                             <th>Hạng vé</th>
                             <th>Đơn giá</th>
                             <th style={{ textAlign: "right" }}>Tổng vé</th>
-                            <th style={{ textAlign: "right" }}>Đã bán</th>
+                            <th style={{ textAlign: "right" }}>Đã thanh toán</th>
+                            <th style={{ textAlign: "right" }}>Đang giữ</th>
+                            <th style={{ textAlign: "right" }}>Đã check-in</th>
+                            <th style={{ textAlign: "right" }}>Đã hoàn</th>
                             <th style={{ textAlign: "right" }}>Còn lại</th>
                             <th style={{ textAlign: "right" }}>Lấp đầy</th>
                           </tr>
@@ -443,6 +456,9 @@ export function OrganizerDashboardPage() {
                               <td style={{ textAlign: "right", fontWeight: "800", color: "#059669" }}>
                                 {tt.soldQuantity}
                               </td>
+                              <td style={{ textAlign: "right" }}>{(tt.heldQuantity ?? 0) + (tt.offeredQuantity ?? 0)}</td>
+                              <td style={{ textAlign: "right" }}>{tt.checkedInQuantity ?? 0}</td>
+                              <td style={{ textAlign: "right" }}>{tt.refundedQuantity ?? 0}</td>
                               <td style={{ textAlign: "right" }}>{tt.availableQuantity}</td>
                               <td style={{ textAlign: "right", fontWeight: "800" }}>
                                 {tt.occupancyRate}%
