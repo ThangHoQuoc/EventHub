@@ -165,6 +165,15 @@ class CheckInFlowTest {
     }
 
     @Test
+    void metricsAreAdminOnlyHealthIsPublicAndEveryResponseCarriesRequestId() throws Exception {
+        call(HttpMethod.GET, "/actuator/metrics", customer, null, 403);
+        call(HttpMethod.GET, "/actuator/metrics/eventhub.booking.created", organizer, null, 403);
+        MvcResult health = mvc.perform(request(HttpMethod.GET, "/actuator/health")).andReturn();
+        assertEquals(200, health.getResponse().getStatus());
+        assertTrue(health.getResponse().getHeader("X-Request-Id").matches("[0-9a-f]{32}"));
+    }
+
+    @Test
     void qrScanSucceedsOnceThenReportsWhoAndWhenItWasUsed() throws Exception {
         JsonNode ok = scanQr(organizer, open, qrOf(openTicket));
         assertEquals("OK", ok.at("/result/result").asText());

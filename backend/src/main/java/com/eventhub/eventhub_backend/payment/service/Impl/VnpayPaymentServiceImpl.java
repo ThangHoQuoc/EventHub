@@ -5,6 +5,7 @@ import com.eventhub.eventhub_backend.booking.entity.BookingStatus;
 import com.eventhub.eventhub_backend.booking.repository.BookingRepository;
 import com.eventhub.eventhub_backend.common.exception.AppException;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
+import com.eventhub.eventhub_backend.common.observability.LogContext;
 import com.eventhub.eventhub_backend.payment.config.VNPayConfig;
 import com.eventhub.eventhub_backend.payment.dto.request.CreatePaymentUrlRequest;
 import com.eventhub.eventhub_backend.payment.dto.response.PaymentAttemptResponse;
@@ -129,6 +130,9 @@ public class VnpayPaymentServiceImpl implements VnpayPaymentService {
 
         String paymentUrl = vnpayConfig.getVnpPayUrl() + "?" + buildQuery(vnpParams)
                 + "&vnp_SecureHash=" + vnpayConfig.hashAllFields(vnpParams);
+        try (LogContext.Scope ignored = LogContext.booking(booking.getId())) {
+            log.info("Payment attempt {} created: amount={} expiresAt={}", attempt.getTxnRef(), attempt.getAmount(), expiresAt);
+        }
 
         return PaymentUrlResponse.builder()
                 .paymentUrl(paymentUrl)

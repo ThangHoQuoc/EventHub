@@ -6,6 +6,8 @@ import com.eventhub.eventhub_backend.booking.entity.BookingStatus;
 import com.eventhub.eventhub_backend.booking.repository.BookingRepository;
 import com.eventhub.eventhub_backend.common.exception.AppException;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
+import com.eventhub.eventhub_backend.common.observability.BookingMetrics;
+import com.eventhub.eventhub_backend.common.observability.LogContext;
 import com.eventhub.eventhub_backend.event.entity.Event;
 import com.eventhub.eventhub_backend.event.entity.EventStatus;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
@@ -59,6 +61,7 @@ public class PaymentSettlementService {
     private final TicketService ticketService;
     private final EmailService emailService;
     private final ApplicationEventPublisher eventPublisher;
+    private final BookingMetrics bookingMetrics;
 
     /** Link tạo trước khi có PaymentAttempt dùng bookingId làm TxnRef; tạo attempt tương ứng để xử lý như bình thường. */
     @Transactional
@@ -80,6 +83,12 @@ public class PaymentSettlementService {
     @Transactional
     public SettlementOutcome recordFailure(String txnRef, String responseCode, String rawResponse) {
         PaymentAttempt attempt = lockAttemptAfterBooking(txnRef);
+        try (LogContext.Scope ignored = LogContext.booking(attempt.getBooking().getId())) {
+            return recorded(doRecordFailure(attempt, responseCode, rawResponse));
+        }
+    }
+
+    private SettlementOutcome doRecordFailure(PaymentAttempt attempt, String responseCode, String rawResponse) {
         Booking booking = attempt.getBooking();
         if (attempt.getStatus().isFinal()) {
             return outcome(attempt, booking, true);
@@ -96,6 +105,13 @@ public class PaymentSettlementService {
     public SettlementOutcome settleSuccess(String txnRef, String provider, String providerTransactionId,
                                            String responseCode, String rawResponse, Instant paidAt) {
         PaymentAttempt attempt = lockAttemptAfterBooking(txnRef);
+        try (LogContext.Scope ignored = LogContext.booking(attempt.getBooking().getId())) {
+            return recorded(doSettleSuccess(attempt, provider, providerTransactionId, responseCode, rawResponse, paidAt));
+        }
+    }
+
+    private SettlementOutcome doSettleSuccess(PaymentAttempt attempt, String provider, String providerTransactionId,
+                                              String responseCode, String rawResponse, Instant paidAt) {
         Booking booking = attempt.getBooking();
         if (attempt.getStatus().isFinal()) {
             return outcome(attempt, booking, true);
@@ -134,6 +150,13 @@ public class PaymentSettlementService {
             case CONFIRMED, REFUNDED -> requireRefund(attempt, booking, RefundReason.DUPLICATE_PAYMENT);
         }
         return outcome(attempt, booking, false);
+    }
+
+    private SettlementOutcome recorded(SettlementOutcome outcome) {
+        bookingMetrics.paymentSettled(outcome.attemptStatus().name(), outcome.alreadyProcessed());
+        log.info("Payment {} settled: attempt={} booking={}{}", outcome.txnRef(), outcome.attemptStatus(),
+                outcome.bookingStatus(), outcome.alreadyProcessed() ? " (duplicate notification, no change)" : "");
+        return outcome;
     }
 
     private PaymentAttempt lockAttemptAfterBooking(String txnRef) {

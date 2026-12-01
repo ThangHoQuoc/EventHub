@@ -116,6 +116,12 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method
 
+logging:
+  # Mục 1.6: mọi dòng log mang requestId (và bookingId khi đang xử lý một đơn). Log dạng chữ in trong ngoặc vuông;
+  # profile prod và demo xuất JSON, nơi hai khóa này là trường riêng.
+  pattern:
+    correlation: "[%X{requestId:-} %X{bookingId:-}] "
+
 management:
   health:
     redis:
