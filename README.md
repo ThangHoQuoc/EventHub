@@ -65,7 +65,7 @@ EventHub/
 - [ADR-007](docs/decisions/ADR-007-db-row-locks-over-redis-locks.md): khóa hàng PostgreSQL là nguồn sự thật cho tồn kho; Redis chỉ cho khóa scheduler, rate limit và cache.
 - [ADR-008](docs/decisions/ADR-008-transactional-email-outbox.md): gửi email qua transactional outbox, at-least-once.
 - [ADR-009](docs/decisions/ADR-009-hmac-signed-versioned-ticket-qr.md): QR vé ký HMAC có phiên bản.
-- [ADR-010](docs/decisions/ADR-010-gemini-extraction-only.md): Gemini chỉ trích xuất sở thích, backend tự xếp hạng, có fallback.
+- [ADR-010](docs/decisions/ADR-010-gemini-extraction-only.md): AI (Claude, rồi Gemini) chỉ trích xuất sở thích, backend tự xếp hạng, có fallback theo luật.
 - [ADR-005](docs/decisions/ADR-005-booking-and-checkin-concurrency.md), [ADR-006](docs/decisions/ADR-006-waitlist-runtime-and-offer-transitions.md): tuần tự hóa chuyển trạng thái booking, check-in và hàng chờ.
 
 Tồn kho của một loại vé: `soldQuantity` gồm vé đã trả tiền và vé đang giữ cho đơn chờ thanh toán; `offeredQuantity` là vé đang giữ cho lời mời hàng chờ. Khách mua thường chỉ thấy `quantity - soldQuantity - offeredQuantity`.
@@ -94,7 +94,7 @@ flowchart LR
     Service -->|ghi cùng transaction| Outbox[(outbox_messages)]
     VNPay[VNPay] -->|IPN / return| API
     Service -->|tạo link, ngoài transaction| VNPay
-    Service -->|trích xuất sở thích, timeout 8s| Gemini[Gemini]
+    Service -->|trích xuất sở thích, có timeout| AI[Claude, dự phòng Gemini]
     subgraph Jobs[Job nền, một instance nhờ khóa scheduler]
         J1[Hết hạn giữ chỗ / lời mời]
         J2[Đối soát querydr]

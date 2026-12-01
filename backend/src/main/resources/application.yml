@@ -96,6 +96,14 @@ eventhub:
   cache:
     public-event-ttl: ${EVENTHUB_CACHE_PUBLIC_EVENT_TTL:PT10M}
   ai:
+    # EventMatch thử lần lượt: Claude (nếu có ANTHROPIC_API_KEY) -> Gemini (nếu có GEMINI_API_KEY) -> bộ phân tích theo luật.
+    claude:
+      api-key: ${ANTHROPIC_API_KEY:}
+      model: ${ANTHROPIC_MODEL:claude-opus-5-5}
+      # Việc rút trích ngắn: effort low cho nhanh và rẻ (low | medium | high | xhigh | max).
+      effort: ${ANTHROPIC_EFFORT:low}
+      max-tokens: ${ANTHROPIC_MAX_TOKENS:4096}
+      timeout-ms: ${ANTHROPIC_TIMEOUT_MS:20000}
     gemini:
       # Để trống => EventMatch dùng bộ phân tích heuristic dự phòng
       api-key: ${GEMINI_API_KEY:}

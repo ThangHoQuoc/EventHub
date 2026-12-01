@@ -132,6 +132,13 @@
 			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
 
+		<!-- EventMatch: SDK chính thức của Anthropic để gọi Claude (Messages API) -->
+		<dependency>
+			<groupId>com.anthropic</groupId>
+			<artifactId>anthropic-java</artifactId>
+			<version>3.16.0</version>
+		</dependency>
+
 		<!-- QR Code (ZXing) -->
 		<dependency>
 			<groupId>com.google.zxing</groupId>

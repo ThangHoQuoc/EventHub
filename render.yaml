@@ -40,6 +40,11 @@ services:
         sync: false
       - key: VNPAY_HASH_SECRET
         sync: false
+      # EventMatch: để trống thì dùng bộ phân tích theo luật.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: VNPAY_RETURN_URL
         sync: false
       - key: APP_FRONTEND_URL

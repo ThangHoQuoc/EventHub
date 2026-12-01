@@ -20,3 +20,22 @@ Người dùng gõ một câu kiểu "cuối tuần này ở Sài Gòn có works
 - Kết quả xếp hạng giải thích được và có unit test, vì không phụ thuộc đầu ra ngẫu nhiên của LLM.
 - LLM không bao giờ gợi ý sự kiện không có trong DB.
 - Đổi nhà cung cấp LLM chỉ ảnh hưởng một lớp client nhỏ.
+
+## Cập nhật 2026-12-01: thêm Claude
+
+EventMatch thử lần lượt các model qua interface `PreferenceModelClient`:
+
+1. **Claude** (`ClaudeClient`, SDK Java chính thức `com.anthropic:anthropic-java`): bật khi có `ANTHROPIC_API_KEY`.
+   - Model mặc định `claude-opus-5-5`, chạy effort `low` vì đây là việc rút trích ngắn.
+   - Timeout 20 giây, thử lại tối đa 1 lần.
+2. **Gemini** (`GeminiClient`): bật khi có `GEMINI_API_KEY`.
+3. **Bộ phân tích theo luật**: luôn có.
+
+Nguyên tắc của ADR này giữ nguyên: model chỉ trích xuất. Đầu ra của model nào cũng đi qua cùng một bước kiểm tra (danh sách thành phố/thể loại cho phép, ngày hợp lệ, giá không âm). Backend vẫn tự xếp hạng sự kiện.
+
+Các trường hợp chuyển sang phương án kế tiếp, không làm hỏng request:
+- Claude từ chối (`stop_reason: refusal`).
+- Câu trả lời bị cắt (`max_tokens`).
+- Câu trả lời không có JSON.
+- Lỗi mạng hoặc HTTP.
+

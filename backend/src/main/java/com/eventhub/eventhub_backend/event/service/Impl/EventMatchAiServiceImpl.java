@@ -1,6 +1,6 @@
 package com.eventhub.eventhub_backend.event.service.Impl;
 
-import com.eventhub.eventhub_backend.event.ai.GeminiClient;
+import com.eventhub.eventhub_backend.event.ai.PreferenceModelClient;
 import com.eventhub.eventhub_backend.event.dto.response.ExtractedPreferencesDto;
 import com.eventhub.eventhub_backend.event.service.EventMatchAiService;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -59,7 +59,8 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
             - Chỉ điền giá trị người dùng thực sự nêu hoặc suy ra rõ ràng; còn lại để null.
             """.formatted(CITIES, CATEGORIES, AUDIENCE_LEVELS, MAX_KEYWORDS);
 
-    private final GeminiClient geminiClient;
+    /** Theo thứ tự @Order: Claude, rồi Gemini. */
+    private final List<PreferenceModelClient> modelClients;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -73,24 +74,27 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
 
         log.info("Parsing natural language prompt for EventMatch ({} chars)", prompt.length());
 
-        if (geminiClient.isEnabled()) {
+        for (PreferenceModelClient client : modelClients) {
+            if (!client.isEnabled()) {
+                continue;
+            }
             try {
-                return parseWithGemini(prompt);
+                return parseWithModel(client, prompt);
             } catch (Exception ex) {
-                // PRD: AI không khả dụng thì quay về tìm kiếm thường, không làm hỏng request
-                log.warn("Gemini parsing failed, falling back to rule-based parser: {}", ex.getMessage());
+                // PRD: AI không khả dụng thì quay về phương án kế tiếp, không làm hỏng request
+                log.warn("{} parsing failed, trying next fallback: {}", client.name(), ex.getMessage());
             }
         }
         return parseWithRules(prompt);
     }
 
-    ExtractedPreferencesDto parseWithGemini(String prompt) throws Exception {
+    ExtractedPreferencesDto parseWithModel(PreferenceModelClient client, String prompt) throws Exception {
         LocalDate today = LocalDate.now(VN_ZONE);
         String system = SYSTEM_INSTRUCTION.formatted(today, today.getDayOfWeek());
         String userText = prompt.length() > MAX_PROMPT_LENGTH ? prompt.substring(0, MAX_PROMPT_LENGTH) : prompt;
 
-        String json = geminiClient.generateJson(system, userText);
-        GeminiPreferences ai = objectMapper.readValue(json, GeminiPreferences.class);
+        String json = client.generateJson(system, userText);
+        ModelPreferences ai = objectMapper.readValue(json, ModelPreferences.class);
 
         // Kiểm tra lại đầu ra của model: chỉ nhận giá trị hợp lệ, phần còn lại bỏ qua
         LocalDate startDate = parseDate(ai.startDate());
@@ -126,7 +130,7 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
                 .build();
     }
 
-    /** Bộ phân tích heuristic cũ, giữ nguyên làm phương án dự phòng khi không có/không gọi được Gemini. */
+    /** Bộ phân tích heuristic cũ, giữ nguyên làm phương án dự phòng khi không có/không gọi được model AI. */
     ExtractedPreferencesDto parseWithRules(String prompt) {
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
 
@@ -248,7 +252,7 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record GeminiPreferences(
+    record ModelPreferences(
             String city,
             String category,
             BigDecimal maxPrice,
