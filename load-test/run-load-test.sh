@@ -61,6 +61,10 @@ API_URL="$API_URL" CUSTOMERS="$CUSTOMERS" STOCK="$STOCK" QTY="$QTY" RUN_ID="${RU
   > "$OUT/k6-output.txt" 2>&1
 K6_EXIT=$?
 set -e
+# setup_data chứa token đăng nhập của các khách thử: không lưu vào kết quả.
+if [ -f "$OUT/k6-summary.json" ]; then
+  jq 'del(.setup_data)' "$OUT/k6-summary.json" > "$OUT/k6-summary.json.tmp" && mv "$OUT/k6-summary.json.tmp" "$OUT/k6-summary.json"
+fi
 
 EVENT_ID=$(grep -o 'EVENT_ID=[^ "]*' "$OUT/k6-output.txt" | head -1 | cut -d= -f2)
 if [ -z "$EVENT_ID" ]; then
