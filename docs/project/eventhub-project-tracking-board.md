@@ -1,8 +1,8 @@
 # 📊 EventHub Project Tracking Board & Task Management
 
 > **Dự án**: EventHub — Nền tảng Quản lý sự kiện, Đặt vé trực tuyến, Thanh toán tự động & Check-in QR  
-> **Cập nhật lần cuối**: 31/10/2026  
-> **Trạng thái tổng thể**: Dự án EventHub đã HOÀN THÀNH 100% TOÀN BỘ 7 PHASES (41/41 Tasks). Hệ thống sẵn sàng chạy Production.
+> **Cập nhật lần cuối**: 01/12/2026  
+> **Trạng thái tổng thể**: Phase 1–6 đã xong. Phase 7 mới xong một phần: Dockerfile và `docker-compose.prod.yml` có, nhưng backend chưa dùng Redis thật (các lớp mang tên Redis cache/lock đang lưu trong JVM). Chưa sẵn sàng chạy production: còn thiếu migration DB (Flyway), hoàn tiền, đối soát thanh toán. Xem `EventHub-drafts/upgrade-plan` để biết lộ trình.
 
 ---
 
@@ -47,7 +47,7 @@ flowchart TD
 | **TSK-104** | Waitlist Event Dispatcher | Backend | `P1` | `DONE` | Phát `TicketAvailabilityChangedEvent` sau khi hủy booking commit thành công. |
 | **TSK-105** | Smart Waitlist Reconciler | Backend | `P1` | `DONE` | Tính budget trừ offer `CREATED`, duyệt FIFO, xử lý TTL 15 phút. |
 | **TSK-106** | Schedulers tác vụ nền | Backend | `P1` | `DONE` | `BookingScheduler` hủy đơn quá 15 phút; `WaitlistScheduler` quét offer hết hạn. |
-| **TSK-107** | Unit & Concurrency Test Suite | Test | `P0` | `DONE` | 123 tests JUnit/H2 pass 100%; 40 concurrency integration tests sẵn sàng. |
+| **TSK-107** | Unit & Concurrency Test Suite | Test | `P0` | `DONE` | 152 test backend; 112 chạy trên H2, 40 test đồng thời chạy trên PostgreSQL thật khi đặt biến `EVENTHUB_CONCURRENCY_*` (đã bỏ ép `H2Dialect` trong cấu hình test ngày 01/12/2026). |
 
 ---
 
@@ -123,28 +123,28 @@ flowchart TD
 
 ---
 
-### ✅ Phase 7: Tối ưu Caching, Đóng gói Docker & CI/CD (Ưu tiên: P2 — ĐÃ XONG)
+### 🟡 Phase 7: Tối ưu Caching, Đóng gói Docker & CI/CD (Ưu tiên: P2 — XONG MỘT PHẦN)
 *Mục tiêu: Đưa hệ thống vào trạng thái Production-Ready và vận hành tự động.*
 
 | Mã Task | GitHub Issue | Tên Task | Phân hệ | Mức ưu tiên | Trạng thái | Tiêu chí nghiệm thu (DoD) |
 |---|:---:|---|---|:---:|:---:|---|
-| **TSK-701** | [#43](https://github.com/ThangHoQuoc/EventHub/issues/43) | Tích hợp Redis Caching cho Events | Backend | `P2` | `DONE` | Cache danh sách sự kiện public `GET /events/public` và chi tiết sự kiện với TTL & Evict. |
-| **TSK-702** | [#44](https://github.com/ThangHoQuoc/EventHub/issues/44) | Redisson Distributed Lock cho Reservation | Backend | `P2` | `DONE` | Bảo vệ giữ chỗ và mua vé trên môi trường phân tán đa máy chủ (Multi-node). |
+| **TSK-701** | [#43](https://github.com/ThangHoQuoc/EventHub/issues/43) | Tích hợp Redis Caching cho Events | Backend | `P2` | `PARTIAL` | Có cache TTL & evict cho sự kiện public, nhưng lưu trong bộ nhớ JVM (`RedisEventCacheService`), chưa kết nối Redis. |
+| **TSK-702** | [#44](https://github.com/ThangHoQuoc/EventHub/issues/44) | Redisson Distributed Lock cho Reservation | Backend | `P2` | `TODO` | Chưa có Redisson. `RedisDistributedLockService` là `ReentrantLock` trong JVM, chỉ có tác dụng trên 1 instance. Chống bán vượt hiện dựa vào khóa hàng PostgreSQL (`PESSIMISTIC_WRITE`). |
 | **TSK-703** | [#45](https://github.com/ThangHoQuoc/EventHub/issues/45) | Multi-stage Dockerfile cho Backend & Frontend | DevOps | `P2` | `DONE` | Đóng gói Backend (Java 21 JRE slim) và Frontend (Nginx alpine SPA routing). |
-| **TSK-704** | [#46](https://github.com/ThangHoQuoc/EventHub/issues/46) | `docker-compose.prod.yml` hoàn chỉnh | DevOps | `P2` | `DONE` | Chạy toàn bộ hệ sinh thái (Postgres 17 + Redis 7 + Backend + Frontend Nginx). |
-| **TSK-705** | [#47](https://github.com/ThangHoQuoc/EventHub/issues/47) | GitHub Actions CI Pipeline | DevOps | `P2` | `DONE` | Tự động chạy `mvn test` và `npm test` mỗi khi có commit hoặc Pull Request. |
+| **TSK-704** | [#46](https://github.com/ThangHoQuoc/EventHub/issues/46) | `docker-compose.prod.yml` hoàn chỉnh | DevOps | `P2` | `DONE` | Chạy Postgres 17 + Redis 7 + Backend + Frontend Nginx. Lưu ý: container Redis chạy nhưng backend chưa dùng tới. |
+| **TSK-705** | [#47](https://github.com/ThangHoQuoc/EventHub/issues/47) | GitHub Actions CI Pipeline | DevOps | `P2` | `CẦN XÁC MINH` | Tự động chạy `mvn test` và `npm test` mỗi khi có commit hoặc Pull Request. Kiểm tra workflow có thật sự chạy (và chạy 40 test đồng thời trên Postgres) trước khi đánh dấu DONE. |
 
 ---
 
 ## 📈 Tóm tắt Tỷ lệ Hoàn thành Dự án
 
 ```
-[████████████████████████████████████████] 100% HOÀN THÀNH TOÀN DIỆN DỰ ÁN
+[████████████████████████████████████░░░░] 38/41 TASK (Phase 7 còn dở)
 - Phase 1 (Invariants & Concurrency):   [████████████████████] 100% (7/7 Tasks)
 - Phase 2 (Core APIs & FE Connect):     [████████████████████] 100% (8/8 Tasks)
 - Phase 3 (Online Payment Gateway):     [████████████████████] 100% (7/7 Tasks)
 - Phase 4 (Notification & Email):       [████████████████████] 100% (7/7 Tasks)
 - Phase 5 (Admin & Analytics):          [████████████████████] 100% (7/7 Tasks)
 - Phase 6 (AI EventMatch):              [████████████████████] 100% (3/3 Tasks)
-- Phase 7 (Redis, Docker & CI/CD):      [████████████████████] 100% (5/5 Tasks)
+- Phase 7 (Redis, Docker & CI/CD):      [████████░░░░░░░░░░░░] 2/5 Tasks xong, 1 một phần, 1 chưa làm, 1 cần xác minh
 ```
