@@ -12,16 +12,21 @@ import com.eventhub.eventhub_backend.waitlist.entity.WaitlistEntry;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -30,11 +35,14 @@ class EmailServiceImplTest {
     private final JavaMailSender javaMailSender = mock(JavaMailSender.class);
     private final QRCodeService qrCodeService = mock(QRCodeService.class);
 
+    /** Giữ lại task thay vì chạy ngay, để test kiểm soát thời điểm luồng mail chạy. */
+    private final List<Runnable> queuedMailTasks = new ArrayList<>();
+
     private EmailServiceImpl emailService;
 
     @BeforeEach
     void setUp() {
-        emailService = new EmailServiceImpl(javaMailSender, qrCodeService);
+        emailService = new EmailServiceImpl(javaMailSender, qrCodeService, queuedMailTasks::add);
         ReflectionTestUtils.setField(emailService, "mailEnabled", false);
         ReflectionTestUtils.setField(emailService, "fromAddress", "no-reply@eventhub.vn");
         ReflectionTestUtils.setField(emailService, "frontendUrl", "http://localhost:5173");
@@ -44,6 +52,76 @@ class EmailServiceImplTest {
 
         MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
         when(javaMailSender.createMimeMessage()).thenReturn(mimeMessage);
+    }
+
+    @AfterEach
+    void clearTransactionSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private void runQueuedMailTasks() {
+        List<Runnable> tasks = List.copyOf(queuedMailTasks);
+        queuedMailTasks.clear();
+        tasks.forEach(Runnable::run);
+    }
+
+    private Booking paidBooking(String id) {
+        User customer = User.builder().email("buyer@gmail.com").fullName("Nguyen Van A").build();
+        Booking booking = Booking.builder().customer(customer).totalAmount(BigDecimal.valueOf(500000)).build();
+        booking.setId(id);
+        return booking;
+    }
+
+    private TicketResponse ticketFor(String bookingId) {
+        return TicketResponse.builder()
+                .ticketCode("EVH-" + bookingId + "-1")
+                .qrPayload("EVENTHUB|TICKET|EVH-" + bookingId + "-1")
+                .ticketTypeName("Standard")
+                .eventTitle("Music Festival 2026")
+                .build();
+    }
+
+    @Test
+    void sendTicketConfirmationEmail_insideTransaction_waitsForCommit() {
+        ReflectionTestUtils.setField(emailService, "mailEnabled", true);
+        TransactionSynchronizationManager.initSynchronization();
+
+        emailService.sendTicketConfirmationEmail(paidBooking("booking-tx-1"), List.of(ticketFor("booking-tx-1")));
+
+        assertTrue(queuedMailTasks.isEmpty(), "Chưa commit thì chưa được đẩy việc gửi mail");
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        assertEquals(1, queuedMailTasks.size());
+        runQueuedMailTasks();
+        verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void sendTicketConfirmationEmail_whenTransactionRollsBack_sendsNothing() {
+        ReflectionTestUtils.setField(emailService, "mailEnabled", true);
+        TransactionSynchronizationManager.initSynchronization();
+
+        emailService.sendTicketConfirmationEmail(paidBooking("booking-tx-2"), List.of(ticketFor("booking-tx-2")));
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+        assertTrue(queuedMailTasks.isEmpty());
+        verify(javaMailSender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void sendTicketConfirmationEmail_mailThreadDoesNotTouchEntity() {
+        ReflectionTestUtils.setField(emailService, "mailEnabled", true);
+        Booking booking = paidBooking("booking-snapshot");
+
+        emailService.sendTicketConfirmationEmail(booking, List.of(ticketFor("booking-snapshot")));
+        // Mô phỏng entity không còn dùng được (session đã đóng/đổi trạng thái) khi luồng mail chạy.
+        booking.setCustomer(null);
+        booking.setTotalAmount(null);
+        runQueuedMailTasks();
+
+        verify(javaMailSender, times(1)).send(any(MimeMessage.class));
     }
 
     @Test
@@ -60,6 +138,7 @@ class EmailServiceImplTest {
                 .build();
 
         emailService.sendTicketConfirmationEmail(booking, List.of(ticketResponse));
+        runQueuedMailTasks();
 
         verify(javaMailSender, never()).send(any(MimeMessage.class));
     }
@@ -80,6 +159,7 @@ class EmailServiceImplTest {
                 .build();
 
         emailService.sendTicketConfirmationEmail(booking, List.of(ticketResponse));
+        runQueuedMailTasks();
 
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));
     }
@@ -102,6 +182,7 @@ class EmailServiceImplTest {
         offer.setId("offer-001");
 
         emailService.sendWaitlistOfferEmail(offer);
+        runQueuedMailTasks();
 
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));
     }
@@ -122,6 +203,7 @@ class EmailServiceImplTest {
                 .build();
 
         emailService.sendSingleTicketEmail(ticket);
+        runQueuedMailTasks();
 
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));
     }
