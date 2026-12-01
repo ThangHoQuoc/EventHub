@@ -119,7 +119,8 @@ public class VnpayPaymentServiceImpl implements VnpayPaymentService {
         vnpParams.put("vnp_Locale", VNPayConfig.VNP_LOCALE);
         vnpParams.put("vnp_ReturnUrl", withBookingId(vnpayConfig.getVnpReturnUrl(), booking.getId()));
         vnpParams.put("vnp_IpAddr", StringUtils.hasText(ipAddress) ? firstIp(ipAddress) : "127.0.0.1");
-        vnpParams.put("vnp_CreateDate", VNP_DATE.format(now));
+        // Lấy đúng createdAt của attempt: querydr/refund sau này phải gửi lại mốc này (vnp_TransactionDate).
+        vnpParams.put("vnp_CreateDate", VNP_DATE.format(attempt.getCreatedAt() == null ? now : attempt.getCreatedAt()));
         // Một mốc duy nhất: link hết hạn đúng lúc chỗ giữ hết hạn, không phải "bây giờ + 15 phút".
         vnpParams.put("vnp_ExpireDate", VNP_DATE.format(expiresAt));
         if (StringUtils.hasText(request.getBankCode())) {
@@ -177,8 +178,10 @@ public class VnpayPaymentServiceImpl implements VnpayPaymentService {
         if (!bookingRepository.existsById(bookingId)) {
             throw new AppException(ErrorCode.BOOKING_NOT_FOUND);
         }
+        // Một attempt có thể có yêu cầu bị từ chối và một yêu cầu sau đó: lấy yêu cầu mới nhất.
         Map<String, Refund> refundsByAttempt = refundRepository.findByBookingIdOrderByCreatedAtAsc(bookingId).stream()
-                .collect(Collectors.toMap(r -> r.getPaymentAttempt().getId(), r -> r));
+                .filter(r -> r.getPaymentAttempt() != null)
+                .collect(Collectors.toMap(r -> r.getPaymentAttempt().getId(), r -> r, (older, newer) -> newer));
         return attemptRepository.findByBookingIdOrderByCreatedAtAsc(bookingId).stream()
                 .map(a -> toResponse(a, refundsByAttempt.get(a.getId())))
                 .toList();

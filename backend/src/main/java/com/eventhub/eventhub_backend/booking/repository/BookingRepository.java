@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,4 +52,17 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
 
     @Query("SELECT COALESCE(SUM(i.subtotal), 0) FROM BookingItem i WHERE i.ticketType.event.id = :eventId AND i.booking.status = :status")
     BigDecimal sumRevenueByEventIdAndBookingStatus(@Param("eventId") String eventId, @Param("status") BookingStatus status);
+
+    /** Đơn có tính tiền đã xác nhận mà không có Payment thành công nào: lệch cần xem khi đối soát. */
+    @Query("select b from Booking b where b.status = com.eventhub.eventhub_backend.booking.entity.BookingStatus.CONFIRMED "
+            + "and b.totalAmount > 0 and not exists (select p.id from Payment p where p.booking = b "
+            + "and p.status = com.eventhub.eventhub_backend.payment.entity.PaymentStatus.SUCCESS) order by b.createdAt desc")
+    List<Booking> findConfirmedWithoutPayment(org.springframework.data.domain.Pageable pageable);
+
+    /** Id các đơn của sự kiện ở những trạng thái cho trước (đơn có thể nhiều loại vé, nên distinct). */
+    @Query("select distinct b.id from Booking b join b.items i where i.ticketType.event.id = :eventId and b.status in :statuses")
+    List<String> findIdsByEventAndStatusIn(@Param("eventId") String eventId, @Param("statuses") Collection<BookingStatus> statuses);
+
+    @Query("select count(distinct b.id) from Booking b join b.items i where i.ticketType.event.id = :eventId and b.status = :status")
+    long countByEventAndStatus(@Param("eventId") String eventId, @Param("status") BookingStatus status);
 }

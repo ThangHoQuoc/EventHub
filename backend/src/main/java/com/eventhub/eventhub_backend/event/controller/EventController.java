@@ -7,6 +7,10 @@ import com.eventhub.eventhub_backend.event.dto.request.CreateEventRequest;
 import com.eventhub.eventhub_backend.event.dto.request.EventSearchRequest;
 import com.eventhub.eventhub_backend.event.dto.request.UpdateEventRequest;
 import com.eventhub.eventhub_backend.event.dto.response.EventResponse;
+import com.eventhub.eventhub_backend.event.cancellation.CancelEventRequest;
+import com.eventhub.eventhub_backend.event.cancellation.EventCancellationResponse;
+import com.eventhub.eventhub_backend.event.cancellation.EventCancellationService;
+import com.eventhub.eventhub_backend.event.cancellation.EventCancellationStatus;
 import com.eventhub.eventhub_backend.event.service.EventService;
 import com.eventhub.eventhub_backend.event.service.EventStatsService;
 import com.eventhub.eventhub_backend.admin.dto.response.EventStatsResponse;
@@ -29,6 +33,7 @@ public class EventController {
     private final EventService eventService;
     private final EventStatsService eventStatsService;
     private final CurrentUserService currentUserService;
+    private final EventCancellationService eventCancellationService;
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
     @PostMapping
@@ -84,12 +89,25 @@ public class EventController {
         return ApiResponse.<EventResponse>builder().code(ErrorCode.SUCCESS.getCode()).message("Published events successfully").result(response).build();
     }
 
+    /**
+     * Yêu cầu hủy sự kiện. Chưa có đơn đã thanh toán (hoặc admin gọi) thì hủy ngay;
+     * có rồi thì chờ admin duyệt vì phải hoàn tiền.
+     */
     @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
     @PostMapping("/{eventId}/cancel")
-    public ApiResponse<EventResponse> cancelEvent(@PathVariable String eventId) {
-        EventResponse response = eventService.cancelEvent(eventId);
+    public ApiResponse<EventCancellationResponse> cancelEvent(@PathVariable String eventId,
+                                                              @Valid @RequestBody CancelEventRequest request) {
+        EventCancellationResponse response = eventCancellationService.request(eventId, request.reason());
+        String message = response.status() == EventCancellationStatus.REQUESTED
+                ? "Cancellation requested; waiting for admin approval" : "Event cancelled successfully";
+        return ApiResponse.<EventCancellationResponse>builder().code(ErrorCode.SUCCESS.getCode()).message(message).result(response).build();
+    }
 
-        return ApiResponse.<EventResponse>builder().code(ErrorCode.SUCCESS.getCode()).message("Event cancelled successfully").result(response).build();
+    @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
+    @GetMapping("/{eventId}/cancellations")
+    public ApiResponse<java.util.List<EventCancellationResponse>> getCancellations(@PathVariable String eventId) {
+        return ApiResponse.<java.util.List<EventCancellationResponse>>builder().code(ErrorCode.SUCCESS.getCode())
+                .message("Cancellation requests retrieved").result(eventCancellationService.listForEvent(eventId)).build();
     }
 
 

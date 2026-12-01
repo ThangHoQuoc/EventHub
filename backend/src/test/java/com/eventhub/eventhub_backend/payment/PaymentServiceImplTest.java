@@ -16,6 +16,11 @@ import com.eventhub.eventhub_backend.payment.dto.response.PaymentUrlResponse;
 import com.eventhub.eventhub_backend.payment.entity.Payment;
 import com.eventhub.eventhub_backend.payment.entity.PaymentStatus;
 import com.eventhub.eventhub_backend.payment.repository.PaymentRepository;
+import com.eventhub.eventhub_backend.payment.repository.PaymentAttemptRepository;
+import com.eventhub.eventhub_backend.payment.entity.PaymentAttempt;
+import com.eventhub.eventhub_backend.payment.entity.PaymentAttemptStatus;
+import com.eventhub.eventhub_backend.common.audit.AuditService;
+import org.mockito.ArgumentCaptor;
 import com.eventhub.eventhub_backend.payment.service.Impl.PaymentServiceImpl;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
 import com.eventhub.eventhub_backend.ticket.entity.TicketType;
@@ -34,6 +39,7 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class PaymentServiceImplTest {
@@ -44,6 +50,8 @@ class PaymentServiceImplTest {
     private final CurrentUserService currentUserService = mock(CurrentUserService.class);
     private final EmailService emailService = mock(EmailService.class);
     private final VNPayConfig vnpayConfig = new VNPayConfig();
+    private final PaymentAttemptRepository attemptRepository = mock(PaymentAttemptRepository.class);
+    private final AuditService auditService = mock(AuditService.class);
 
     private PaymentServiceImpl paymentService;
 
@@ -55,11 +63,15 @@ class PaymentServiceImplTest {
         ReflectionTestUtils.setField(vnpayConfig, "vnpReturnUrl", "http://localhost:5173/payment/result");
 
         // Luồng VNPay đã chuyển sang VnpayPaymentServiceImpl; test ở VnpayPaymentFlowTest (PostgreSQL thật).
+        when(currentUserService.getCurrentUserId()).thenReturn("admin-1");
         paymentService = new PaymentServiceImpl(
                 bookingRepository,
                 paymentRepository,
+                attemptRepository,
                 ticketService,
-                emailService
+                emailService,
+                auditService,
+                currentUserService
         );
     }
 
@@ -90,6 +102,41 @@ class PaymentServiceImplTest {
         verify(bookingRepository).save(booking);
         verify(paymentRepository).save(any(Payment.class));
         verify(ticketService).issueTicketsForBooking(booking);
+        ArgumentCaptor<PaymentAttempt> attempt = ArgumentCaptor.forClass(PaymentAttempt.class);
+        verify(attemptRepository).save(attempt.capture());
+        assertThat(attempt.getValue().getStatus()).isEqualTo(PaymentAttemptStatus.SUCCESS);
+        assertThat(attempt.getValue().getTxnRef()).isEqualTo("M:MANUAL:tx-1");
+        verify(auditService).record(eq("admin-1"), eq("PAYMENT_MANUAL_CONFIRM"), eq("BOOKING"), eq("booking-1"),
+                org.mockito.ArgumentMatchers.contains("reason=khách chuyển khoản"));
+    }
+
+    @Test
+    void confirmPayment_shouldRejectAmountThatDoesNotMatchBookingTotal() {
+        TicketType vip = createTicketType("ticket-type-1", 100, 27);
+        Booking booking = createBooking("booking-1", BookingStatus.PENDING_PAYMENT, vip, 2);
+        ConfirmPaymentRequest request = createRequest("booking-1", "MANUAL", "tx-1");
+        request.setAmount(BigDecimal.valueOf(999999));
+
+        when(paymentRepository.findByProviderAndProviderTransactionId("MANUAL", "tx-1")).thenReturn(Optional.empty());
+        when(bookingRepository.findByIdForUpdate("booking-1")).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> paymentService.confirmPayment(request))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_PAYMENT);
+        verify(paymentRepository, never()).save(any(Payment.class));
+        verify(auditService, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void confirmPayment_shouldRequireReason() {
+        ConfirmPaymentRequest request = createRequest("booking-1", "MANUAL", "tx-1");
+        request.setReason("  ");
+        assertThatThrownBy(() -> paymentService.confirmPayment(request))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.INVALID_REQUEST);
     }
 
     @Test
@@ -118,6 +165,8 @@ class PaymentServiceImplTest {
                 .bookingId(bookingId)
                 .provider(provider)
                 .providerTransactionId(providerTransactionId)
+                .amount(BigDecimal.valueOf(1000000))
+                .reason("khách chuyển khoản")
                 .build();
     }
 

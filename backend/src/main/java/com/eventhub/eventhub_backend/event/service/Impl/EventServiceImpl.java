@@ -54,6 +54,9 @@ public class EventServiceImpl implements EventService {
         if (event.getMaxTicketsPerCustomer() == null) {
             event.setMaxTicketsPerCustomer(Event.DEFAULT_MAX_TICKETS_PER_CUSTOMER);
         }
+        if (event.getRefundPolicy() == null) {
+            event.setRefundPolicy(com.eventhub.eventhub_backend.refund.entity.RefundPolicy.NO_REFUND);
+        }
 
         event = eventRepository.save(event);
 
@@ -127,6 +130,11 @@ public class EventServiceImpl implements EventService {
             // Giới hạn vé/khách được chỉnh cả khi đang bán; chỉ áp dụng cho đơn mới.
             if (request.getMaxTicketsPerCustomer() != null) {
                 event.setMaxTicketsPerCustomer(request.getMaxTicketsPerCustomer());
+            }
+
+            // Đổi chính sách khi đang bán chỉ áp dụng cho đơn mới: đơn cũ đã chụp chính sách lúc mua.
+            if (request.getRefundPolicy() != null) {
+                event.setRefundPolicy(request.getRefundPolicy());
             }
 
         } else {

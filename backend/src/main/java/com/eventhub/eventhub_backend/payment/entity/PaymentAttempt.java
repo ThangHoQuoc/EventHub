@@ -53,4 +53,16 @@ public class PaymentAttempt extends BaseEntity {
 
     @Column(name = "completed_at")
     Instant completedAt;
+
+    /** Lần gần nhất job đối soát hỏi cổng (querydr) về attempt này. */
+    @Column(name = "last_checked_at")
+    Instant lastCheckedAt;
+
+    @Builder.Default
+    @Column(name = "check_count", nullable = false)
+    Integer checkCount = 0;
+
+    /** Điểm lệch phát hiện khi đối soát (sai số tiền, trạng thái lạ); hiện trên màn admin. */
+    @Column(name = "reconcile_note", columnDefinition = "text")
+    String reconcileNote;
 }

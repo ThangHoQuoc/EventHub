@@ -4,5 +4,7 @@ public enum BookingStatus {
     PENDING_PAYMENT,
     CONFIRMED,
     CANCELLED,
-    EXPIRED
+    EXPIRED,
+    /** Khách đã hoàn vé (yêu cầu được duyệt); vé CANCELLED, chỗ đã trả lại kho. */
+    REFUNDED
 }

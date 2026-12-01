@@ -131,6 +131,8 @@ class BookingConcurrencyTest {
         if (bookingId == null) return;
         tx.executeWithoutResult(status -> {
             jdbc.update("delete from check_in_logs where event_id = ?", eventId);
+            jdbc.update("delete from audit_logs where actor_id = ?", userId);
+            jdbc.update("delete from payment_attempts where booking_id in (?, ?)", bookingId, otherBookingId);
             if (otherBookingId != null) em.remove(em.find(Booking.class, otherBookingId));
             em.remove(em.find(Booking.class, bookingId));
             em.flush();
@@ -296,8 +298,13 @@ class BookingConcurrencyTest {
     }
 
     private PaymentResponse confirm(String reference) {
+        // Xác nhận tay ghi audit log theo người đang đăng nhập; trong race() đã có người dùng.
+        if (SecurityContextHolder.getContext().getAuthentication() == null) {
+            authenticate(Role.ADMIN);
+        }
         return payments.confirmPayment(ConfirmPaymentRequest.builder().bookingId(bookingId)
-                .provider("TEST_ONLY").providerTransactionId(reference).build());
+                .provider("TEST_ONLY").providerTransactionId(reference)
+                .amount(new BigDecimal("20.00")).reason("concurrency test").build());
     }
 
     private Object checkIn(CheckInRequest request) {

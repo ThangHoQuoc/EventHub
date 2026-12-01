@@ -54,4 +54,9 @@ public interface EmailService {
      * @param reason  Lý do không giao được vé
      */
     void sendRefundNoticeEmail(Booking booking, BigDecimal amount, RefundReason reason);
+
+    /**
+     * Báo khách sự kiện đã bị hủy, kèm số tiền sẽ hoàn (0 với đơn miễn phí). Gửi tối đa một lần cho mỗi đơn.
+     */
+    void sendEventCancelledEmail(Booking booking, String eventTitle, BigDecimal refundAmount);
 }

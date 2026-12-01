@@ -2,20 +2,15 @@ package com.eventhub.eventhub_backend.notification.service.Impl;
 
 import com.eventhub.eventhub_backend.booking.entity.Booking;
 import com.eventhub.eventhub_backend.notification.service.EmailService;
+import com.eventhub.eventhub_backend.notification.outbox.EmailOutbox;
 import com.eventhub.eventhub_backend.notification.service.QRCodeService;
 import com.eventhub.eventhub_backend.refund.entity.RefundReason;
 import com.eventhub.eventhub_backend.ticketing.dto.response.TicketResponse;
 import com.eventhub.eventhub_backend.ticketing.entity.Ticket;
 import com.eventhub.eventhub_backend.waitlist.entity.WaitlistOffer;
-import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -24,40 +19,25 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.Executor;
 
 /**
- * Gửi email thông báo.
+ * Soạn email thông báo và đưa vào outbox (mục 2.7).
  *
- * <p>Mỗi phương thức public chạy đồng bộ trên luồng của caller để chụp dữ liệu cần thiết
- * từ entity (vẫn đang trong transaction/session của caller), rồi mới đẩy việc dựng HTML,
- * sinh QR và gửi mail sang {@code mailTaskExecutor}. Luồng gửi mail không bao giờ chạm vào
- * entity JPA, nên không dùng chung Hibernate session với luồng đang commit.
- *
- * <p>Nếu đang có transaction, việc gửi chỉ được lên lịch sau khi transaction commit thành công:
- * transaction rollback thì không gửi email.
+ * <p>Nội dung (HTML, ảnh QR) được dựng ngay trên luồng của caller, trong transaction của caller, rồi ghi
+ * thành một dòng {@code outbox_messages}. Transaction rollback thì không có email; commit thì email chắc chắn
+ * nằm trong hàng đợi và {@code OutboxDispatcher} sẽ gửi (thử lại khi SMTP lỗi, kể cả sau khi app khởi động lại).
  */
 @Slf4j
 @Service
 public class EmailServiceImpl implements EmailService {
 
-    private final JavaMailSender javaMailSender;
     private final QRCodeService qrCodeService;
-    private final Executor mailTaskExecutor;
+    private final EmailOutbox outbox;
 
-    public EmailServiceImpl(JavaMailSender javaMailSender,
-                            QRCodeService qrCodeService,
-                            @Qualifier("mailTaskExecutor") Executor mailTaskExecutor) {
-        this.javaMailSender = javaMailSender;
+    public EmailServiceImpl(QRCodeService qrCodeService, EmailOutbox outbox) {
         this.qrCodeService = qrCodeService;
-        this.mailTaskExecutor = mailTaskExecutor;
+        this.outbox = outbox;
     }
-
-    @Value("${app.mail.enabled:false}")
-    private boolean mailEnabled;
-
-    @Value("${app.mail.from-address:no-reply@eventhub.vn}")
-    private String fromAddress;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -81,7 +61,7 @@ public class EmailServiceImpl implements EmailService {
         BigDecimal totalAmount = booking.getTotalAmount();
         List<TicketResponse> ticketSnapshot = tickets != null ? List.copyOf(tickets) : List.of();
 
-        dispatchAfterCommit(() -> doSendTicketConfirmationEmail(recipientEmail, customerName, bookingId, totalAmount, ticketSnapshot));
+        enqueueNow(() -> doSendTicketConfirmationEmail(recipientEmail, customerName, bookingId, totalAmount, ticketSnapshot));
     }
 
     private void doSendTicketConfirmationEmail(String recipientEmail, String customerName, String bookingId,
@@ -95,15 +75,7 @@ public class EmailServiceImpl implements EmailService {
         try {
             String htmlContent = buildTicketConfirmationHtml(bookingId, totalAmount, customerName, eventTitle, tickets);
 
-            if (mailEnabled) {
-                sendHtmlEmail(recipientEmail, subject, htmlContent);
-                log.info("Ticket confirmation email sent successfully to {}", recipientEmail);
-            } else {
-                log.info("[MOCK EMAIL] Mail sending is disabled or in sandbox mode.");
-                log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
-                log.info("[MOCK EMAIL] Generated {} e-tickets with QR codes for booking ID: {}",
-                        tickets.size(), bookingId);
-            }
+            outbox.enqueue("TICKET_CONFIRMATION", recipientEmail, subject, htmlContent);
         } catch (Exception e) {
             log.error("Failed to send ticket confirmation email to {}: {}", recipientEmail, e.getMessage(), e);
         }
@@ -127,7 +99,7 @@ public class EmailServiceImpl implements EmailService {
         int quantity = offer.getQuantity() != null ? offer.getQuantity() : 0;
         Instant expiresAt = offer.getExpiresAt();
 
-        dispatchAfterCommit(() -> doSendWaitlistOfferEmail(recipientEmail, customerName, eventTitle, ticketTypeName, quantity, expiresAt));
+        enqueueNow(() -> doSendWaitlistOfferEmail(recipientEmail, customerName, eventTitle, ticketTypeName, quantity, expiresAt));
     }
 
     private void doSendWaitlistOfferEmail(String recipientEmail, String customerName, String eventTitle,
@@ -137,14 +109,7 @@ public class EmailServiceImpl implements EmailService {
         try {
             String htmlContent = buildWaitlistOfferHtml(expiresAt, quantity, customerName, eventTitle, ticketTypeName);
 
-            if (mailEnabled) {
-                sendHtmlEmail(recipientEmail, subject, htmlContent);
-                log.info("Waitlist offer email sent successfully to {}", recipientEmail);
-            } else {
-                log.info("[MOCK EMAIL] Mail sending is disabled or in sandbox mode.");
-                log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
-                log.info("[MOCK EMAIL] Waitlist offer for ticket type: {} expires at: {}", ticketTypeName, expiresAt);
-            }
+            outbox.enqueue("WAITLIST_OFFER", recipientEmail, subject, htmlContent);
         } catch (Exception e) {
             log.error("Failed to send waitlist offer email to {}: {}", recipientEmail, e.getMessage(), e);
         }
@@ -166,7 +131,7 @@ public class EmailServiceImpl implements EmailService {
         String ticketTypeName = ticket.getTicketType() != null ? ticket.getTicketType().getName() : "Vé tiêu chuẩn";
         String ticketCode = ticket.getTicketCode();
 
-        dispatchAfterCommit(() -> doSendSingleTicketEmail(recipientEmail, customerName, eventTitle, ticketTypeName, ticketCode, qrPayload));
+        enqueueNow(() -> doSendSingleTicketEmail(recipientEmail, customerName, eventTitle, ticketTypeName, ticketCode, qrPayload));
     }
 
     private void doSendSingleTicketEmail(String recipientEmail, String customerName, String eventTitle,
@@ -178,12 +143,7 @@ public class EmailServiceImpl implements EmailService {
 
             String htmlContent = buildSingleTicketHtml(ticketCode, customerName, eventTitle, ticketTypeName, qrBase64);
 
-            if (mailEnabled) {
-                sendHtmlEmail(recipientEmail, subject, htmlContent);
-                log.info("Single ticket email resent successfully to {}", recipientEmail);
-            } else {
-                log.info("[MOCK EMAIL] Resent ticket email to: {} for ticketCode: {}", recipientEmail, ticketCode);
-            }
+            outbox.enqueue("TICKET_RESEND", recipientEmail, subject, htmlContent);
         } catch (Exception e) {
             log.error("Failed to resend ticket email to {}: {}", recipientEmail, e.getMessage(), e);
         }
@@ -199,7 +159,7 @@ public class EmailServiceImpl implements EmailService {
         String safeInviter = inviterName != null ? inviterName : "Ban tổ chức";
         String expiresText = expiresAt != null ? DATE_TIME_FORMATTER.format(expiresAt) : "";
 
-        dispatchAfterCommit(() -> {
+        enqueueNow(() -> {
             String subject = "[EventHub] Lời mời soát vé - " + safeTitle;
             String html = String.format("""
                 <!DOCTYPE html>
@@ -217,12 +177,7 @@ public class EmailServiceImpl implements EmailService {
                 </body></html>
                 """, escapeHtml(safeInviter), escapeHtml(safeTitle), inviteLink, expiresText);
             try {
-                if (mailEnabled) {
-                    sendHtmlEmail(email, subject, html);
-                    log.info("Staff invite email sent to {}", email);
-                } else {
-                    log.info("[MOCK EMAIL] To: {} | Subject: {}", email, subject);
-                }
+                outbox.enqueue("STAFF_INVITE", email, subject, html);
             } catch (Exception e) {
                 log.error("Failed to send staff invite email to {}: {}", email, e.getMessage(), e);
             }
@@ -247,9 +202,15 @@ public class EmailServiceImpl implements EmailService {
             case NO_INVENTORY -> "Thanh toán của bạn đến sau khi hết thời gian giữ chỗ và vé đã được bán hết.";
             case EVENT_UNAVAILABLE -> "Sự kiện đã bị hủy hoặc không còn mở bán khi thanh toán của bạn được ghi nhận.";
             case DUPLICATE_PAYMENT -> "Đơn hàng này đã được thanh toán trước đó; khoản thanh toán sau là khoản trùng.";
+            case CUSTOMER_REQUEST -> "Yêu cầu hoàn vé của bạn đã được duyệt theo chính sách hoàn vé của sự kiện.";
+            case EVENT_CANCELLED -> "Sự kiện đã bị ban tổ chức hủy.";
         };
 
-        dispatchAfterCommit(() -> {
+        String intro = reason == RefundReason.CUSTOMER_REQUEST
+                ? "Vé của đơn " + bookingId + " đã được hủy và EventHub sẽ hoàn tiền cho bạn."
+                : "EventHub đã nhận được khoản thanh toán cho đơn " + bookingId + " nhưng không thể giữ vé cho bạn.";
+
+        enqueueNow(() -> {
             String subject = "[EventHub] Thông báo hoàn tiền cho đơn " + bookingId;
             String html = String.format("""
                 <!DOCTYPE html>
@@ -258,60 +219,54 @@ public class EmailServiceImpl implements EmailService {
                   <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:28px 24px;">
                     <h1 style="margin:0 0 16px; font-size:22px; color:#0f172a;">EventHub</h1>
                     <p>Xin chào <strong>%s</strong>,</p>
-                    <p>EventHub đã nhận được khoản thanh toán <strong>%s</strong> cho đơn <strong>%s</strong> nhưng không thể phát vé.</p>
                     <p>%s</p>
-                    <p>Chúng tôi đã tạo yêu cầu hoàn lại toàn bộ số tiền. Bạn sẽ nhận thêm email khi tiền được hoàn về tài khoản.</p>
+                    <p>%s</p>
+                    <p>Số tiền hoàn: <strong>%s</strong>. Tiền thường về tài khoản trong 5–15 ngày làm việc tùy ngân hàng.</p>
                     <p style="font-size:13px; color:#64748b;">Cần hỗ trợ? Liên hệ support@eventhub.vn và cung cấp mã đơn ở trên.</p>
                   </div>
                 </body></html>
-                """, customerName, amountText, bookingId, reasonText);
+                """, customerName, escapeHtml(intro), reasonText, amountText);
             try {
-                if (mailEnabled) {
-                    sendHtmlEmail(recipientEmail, subject, html);
-                    log.info("Refund notice email sent to {}", recipientEmail);
-                } else {
-                    log.info("[MOCK EMAIL] To: {} | Subject: {}", recipientEmail, subject);
-                }
+                outbox.enqueue("REFUND_NOTICE", recipientEmail, subject, html);
             } catch (Exception e) {
                 log.error("Failed to send refund notice email to {}: {}", recipientEmail, e.getMessage(), e);
             }
         });
     }
 
-    /**
-     * Có transaction đang chạy: chờ commit xong mới đẩy sang executor (rollback thì bỏ).
-     * Không có transaction: đẩy sang executor ngay.
-     */
-    private void dispatchAfterCommit(Runnable task) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    submit(task);
-                }
-            });
-        } else {
-            submit(task);
+    @Override
+    public void sendEventCancelledEmail(Booking booking, String eventTitle, BigDecimal refundAmount) {
+        if (booking == null || booking.getCustomer() == null) {
+            log.warn("Cannot send event cancelled email: booking or customer is null");
+            return;
         }
+        String recipientEmail = booking.getCustomer().getEmail();
+        String customerName = booking.getCustomer().getFullName() != null ? booking.getCustomer().getFullName() : "Quý khách";
+        String refundLine = refundAmount != null && refundAmount.signum() > 0
+                ? "EventHub sẽ hoàn lại toàn bộ <strong>" + CURRENCY_FORMATTER.format(refundAmount)
+                  + "</strong>. Tiền thường về tài khoản trong 5–15 ngày làm việc tùy ngân hàng."
+                : "Đơn của bạn không phát sinh thanh toán nên không có khoản hoàn.";
+        String subject = "[EventHub] Sự kiện " + eventTitle + " đã bị hủy";
+        String html = String.format("""
+            <!DOCTYPE html>
+            <html lang="vi"><head><meta charset="UTF-8"><title>Sự kiện đã hủy</title></head>
+            <body style="font-family:'Segoe UI', Tahoma, sans-serif; background:#f1f5f9; padding:30px 10px;">
+              <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:16px; padding:28px 24px;">
+                <h1 style="margin:0 0 16px; font-size:22px; color:#0f172a;">EventHub</h1>
+                <p>Xin chào <strong>%s</strong>,</p>
+                <p>Rất tiếc, sự kiện <strong>%s</strong> đã bị ban tổ chức hủy. Vé trong đơn <strong>%s</strong> không còn hiệu lực.</p>
+                <p>%s</p>
+                <p style="font-size:13px; color:#64748b;">Cần hỗ trợ? Liên hệ support@eventhub.vn và cung cấp mã đơn ở trên.</p>
+              </div>
+            </body></html>
+            """, escapeHtml(customerName), escapeHtml(eventTitle), booking.getId(), refundLine);
+        // Dedupe theo đơn: xử lý hủy chạy lại (sau khi app chết giữa chừng) không gửi email lần hai.
+        outbox.enqueue("EVENT_CANCELLED", recipientEmail, subject, html, "event-cancelled:" + booking.getId());
     }
 
-    private void submit(Runnable task) {
-        try {
-            mailTaskExecutor.execute(task);
-        } catch (Exception e) {
-            // Hàng đợi mail đầy hoặc executor đã tắt: không được làm hỏng nghiệp vụ đã commit.
-            log.error("Could not schedule email task: {}", e.getMessage(), e);
-        }
-    }
-
-    private void sendHtmlEmail(String to, String subject, String htmlBody) throws Exception {
-        MimeMessage message = javaMailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        helper.setFrom(fromAddress, "EventHub Ticketing");
-        helper.setTo(to);
-        helper.setSubject(subject);
-        helper.setText(htmlBody, true);
-        javaMailSender.send(message);
+    /** Dựng nội dung và ghi outbox ngay trong transaction hiện tại. */
+    private void enqueueNow(Runnable task) {
+        task.run();
     }
 
     private String buildTicketConfirmationHtml(String bookingId, BigDecimal totalAmount, String customerName, String eventTitle, List<TicketResponse> tickets) {
