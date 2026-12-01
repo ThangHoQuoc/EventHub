@@ -39,7 +39,9 @@ Các commit tích hợp mới chỉ chứa frontend. Những thay đổi backend
 | Đơn hàng, thanh toán, kết quả | `GET /api/v1/bookings`, `GET /api/v1/bookings/{id}`, `PATCH /api/v1/bookings/{id}/cancel` | CUSTOMER; dùng đúng PENDING_PAYMENT/CONFIRMED/CANCELLED/EXPIRED; kết quả chỉ thành công khi server trả CONFIRMED |
 | Xác nhận thủ công | `POST /api/v1/payments/confirm` | ADMIN tại `/admin/payments`; nhập mã đơn, provider và mã giao dịch đã đối chiếu; không nhập số tiền |
 | Vé của tôi, chi tiết vé | `GET /api/v1/tickets`, `GET /api/v1/tickets/{id}` | CUSTOMER; QR mã hóa qrPayload thật bằng qrcode.react, không tạo QR trang trí |
-| Check-in | `POST /api/v1/tickets/check-in` | ADMIN/ORGANIZER; nhập ticketCode hoặc qrPayload; giữ nguyên chữ hoa/thường; lịch sử trên UI chỉ thuộc phiên hiện tại |
+| Check-in | `GET /api/v1/check-in/events`, `POST /api/v1/check-in/scan`, `POST /api/v1/check-in/tickets/{id}/undo` | Admin, organizer sở hữu sự kiện, hoặc nhân viên soát vé của sự kiện; request bắt buộc `eventId`; QR đã ký HMAC hoặc mã vé (đầy đủ hoặc 10 ký tự đầu, không phân biệt hoa/thường, bỏ qua gạch nối); kết quả có cấu trúc (`OK`, `ALREADY_USED`, `WRONG_EVENT`, ...) trả HTTP 200 |
+| Nhân viên soát vé | `GET/POST /api/v1/organizer/events/{id}/staff`, `DELETE .../staff/{staffId}`, `POST /api/v1/check-in/invites/accept` | Organizer mời qua email; người nhận đăng nhập đúng email rồi mở `/staff-invite/:token` |
+| Cấp lại QR | `POST /api/v1/tickets/{id}/reissue-qr` | CUSTOMER chủ vé; QR cũ bị từ chối tại cổng; tối đa 5 lần/giờ |
 | Tham gia hàng chờ | `POST /api/v1/ticket-types/{id}/waitlist` | CUSTOMER; có thể chọn từng loại vé đã hết để đăng ký đúng hàng chờ |
 | Hàng chờ, lời mời | `GET /api/v1/me/waitlist`, `GET /api/v1/me/waitlist-offers` | CUSTOMER; phân trang độc lập; không tự tạo giá/vị trí trong hàng chờ |
 | Chấp nhận/bỏ qua | `POST /api/v1/waitlist-offers/{id}/accept`, `POST /api/v1/waitlist-offers/{id}/skip` | Chấp nhận dùng bookingId do server trả; nhận diện CONVERTED_TO_BOOKING; chặn thao tác với lời mời quá hạn |
@@ -54,7 +56,7 @@ Các trang nghiệp vụ dùng trạng thái tải/lỗi/rỗng và nút thử l
 - **Thanh toán:** chỉ xác nhận thủ công bởi ADMIN. Không có gateway VNPay/MoMo, thẻ, webhook, hoàn tiền, hoặc API danh sách đơn chờ cho ADMIN. UI không thu tiền và không mô phỏng kết quả thành công.
 - **Waitlist:** lời mời chưa giữ tồn kho; backend kiểm tra khi chấp nhận. Chưa có API rời hàng chờ, vị trí chính xác hoặc thông báo email; UI không cung cấp các thao tác/số liệu giả này.
 - **Hồ sơ:** chưa có API sửa thông tin/đổi mật khẩu. Google login và khôi phục mật khẩu chưa khả dụng; đăng ký không cho tự cấp quyền ORGANIZER.
-- **Check-in:** hỗ trợ nhập mã/payload từ thiết bị đọc; quét camera trực tiếp chưa triển khai.
+- **Check-in:** quét camera (html5-qrcode) hoặc nhập mã vé; chọn sự kiện trước khi quét; màu và âm thanh theo kết quả; hoàn tác trong 5 phút.
 - **EventMatch/thống kê:** chưa có API gợi ý hoặc doanh thu. Trang EventMatch thông báo đang phát triển. Hình ở khu vực đăng nhập/đăng ký được ghi rõ là minh họa thiết kế.
 - Tồn kho có thể thay đổi giữa lúc mở trang và tạo đơn. Khi mất kết nối sau POST booking, kiểm tra Đơn hàng trước khi tạo lại; frontend không thể bảo đảm idempotency của một API chưa hỗ trợ khóa yêu cầu.
 
