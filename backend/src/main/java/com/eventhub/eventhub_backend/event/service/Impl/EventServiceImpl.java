@@ -65,6 +65,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<EventResponse> getEvents(EventSearchRequest request, Pageable pageable) {
 
         Page<Event> page = eventRepository.searchEvents(request, pageable);
@@ -73,6 +74,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<EventResponse> getPublishedEvents(Pageable pageable) {
 
         Page<EventResponse> page = eventRepository.findByStatus(EventStatus.PUBLISHED, pageable).map(eventMapper::toResponse);
@@ -82,6 +84,7 @@ public class EventServiceImpl implements EventService {
 
     @Override
     @Cacheable(cacheNames = CacheConfig.PUBLIC_EVENT_DETAIL, key = "#eventId")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public EventResponse getPublishedEvent(String eventId) {
 
         Event event = eventRepository.findById(eventId)
@@ -248,6 +251,7 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public EventResponse getEvent(String eventId) {
 
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new AppException(ErrorCode.EVENT_NOT_FOUND));
@@ -271,12 +275,13 @@ public class EventServiceImpl implements EventService {
 
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PageResponse<EventResponse> getMyEvents(EventStatus status, String keyword, Pageable pageable) {
         String currentUserId = currentUserService.getCurrentUserId();
         Role role = currentUserService.getCurrentUserRole();
 
         String filterOrganizerId = (role == Role.ADMIN) ? null : currentUserId;
-        String filterKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        String filterKeyword = keyword == null ? "" : keyword.trim();
 
         Page<Event> page = eventRepository.findByOrganizerAndFilters(filterOrganizerId, status, filterKeyword, pageable);
 
