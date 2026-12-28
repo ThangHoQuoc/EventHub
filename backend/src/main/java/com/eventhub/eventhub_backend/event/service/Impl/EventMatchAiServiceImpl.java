@@ -1,5 +1,8 @@
 package com.eventhub.eventhub_backend.event.service.Impl;
 
+import com.eventhub.eventhub_backend.common.ratelimit.RateLimiterService;
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
 import com.eventhub.eventhub_backend.event.ai.PreferenceModelClient;
 import com.eventhub.eventhub_backend.event.dto.response.ExtractedPreferencesDto;
 import com.eventhub.eventhub_backend.event.service.EventMatchAiService;
@@ -62,6 +65,11 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
     /** Theo thứ tự @Order: Claude, rồi Gemini. */
     private final List<PreferenceModelClient> modelClients;
     private final ObjectMapper objectMapper;
+    private final RateLimiterService rateLimiter;
+
+    /** Trần số lần gọi model AI trong 24 giờ, tính chung cho mọi khách, để chi phí có giới hạn. */
+    @Value("${eventhub.ai.match.max-model-calls-per-day:200}")
+    private int maxModelCallsPerDay = 200;
 
     @Override
     public ExtractedPreferencesDto parsePrompt(String prompt) {
@@ -77,6 +85,10 @@ public class EventMatchAiServiceImpl implements EventMatchAiService {
         for (PreferenceModelClient client : modelClients) {
             if (!client.isEnabled()) {
                 continue;
+            }
+            if (!rateLimiter.tryAcquire("event-match-model-calls", maxModelCallsPerDay, Duration.ofDays(1))) {
+                log.warn("Daily EventMatch model call limit reached; using rule-based parsing");
+                break;
             }
             try {
                 return parseWithModel(client, prompt);

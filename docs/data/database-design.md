@@ -29,6 +29,6 @@ BigDecimal dùng cho tiền, nhưng không thấy khai báo precision/scale/curr
 - Event.ticketTypes: OneToMany mappedBy=event, không cascade khai báo.
 - Booking.items/payments/tickets: OneToMany mappedBy=booking, cascade ALL và orphanRemoval=true; collection mặc định LAZY.
 - `mappedBy` là phía inverse; chỉ thêm item vào list không thay thế việc gán item.booking. createBooking gán cả hai để cascade persist đúng.
-- Không có @Version hay @Index trên các entity đã đọc. UNIQUE thường tạo cấu trúc index ở DB nhưng chưa kiểm tra implementation/DDL thực; FK không mặc định bảo đảm mọi index truy vấn cần thiết.
+- `events.version` (V8) là khóa lạc quan: lượt sửa dựa trên bản cũ bị từ chối 409. Các entity khác không có @Version; không có @Index trên các entity đã đọc. UNIQUE thường tạo cấu trúc index ở DB nhưng chưa kiểm tra implementation/DDL thực; FK không mặc định bảo đảm mọi index truy vấn cần thiết.
 
 Nguồn entity được liên kết tại [entity inventory](entity-inventory.md); [ER](entity-relationships.md) và [transaction](transaction-and-data-integrity.md) giải thích các nguy cơ khi thao tác dữ liệu.

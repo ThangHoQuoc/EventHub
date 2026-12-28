@@ -35,7 +35,7 @@ class EventMatchAiServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new EventMatchAiServiceImpl(java.util.List.of(geminiClient), new ObjectMapper());
+        service = new EventMatchAiServiceImpl(java.util.List.of(geminiClient), new ObjectMapper(), (key, limit, window) -> true);
     }
 
     @Test
@@ -120,11 +120,22 @@ class EventMatchAiServiceImplTest {
     }
 
     @Test
+    @DisplayName("Hết hạn mức gọi AI trong ngày: dùng luật, không gọi AI")
+    void usesRulesWhenDailyModelLimitIsReached() {
+        when(geminiClient.isEnabled()).thenReturn(true);
+        EventMatchAiServiceImpl limited = new EventMatchAiServiceImpl(
+                java.util.List.of(geminiClient), new ObjectMapper(), (key, limit, window) -> false);
+
+        assertThat(limited.parsePrompt("workshop ở Hà Nội").getSource()).isEqualTo("RULE_BASED");
+        verify(geminiClient, never()).generateJson(anyString(), anyString());
+    }
+
+    @Test
     @DisplayName("Claude lỗi thì thử Gemini; Claude chạy được thì không gọi Gemini")
     void triesClaudeFirstThenGemini() {
         com.eventhub.eventhub_backend.event.ai.PreferenceModelClient claude =
                 org.mockito.Mockito.mock(com.eventhub.eventhub_backend.event.ai.PreferenceModelClient.class);
-        EventMatchAiServiceImpl chain = new EventMatchAiServiceImpl(java.util.List.of(claude, geminiClient), new ObjectMapper());
+        EventMatchAiServiceImpl chain = new EventMatchAiServiceImpl(java.util.List.of(claude, geminiClient), new ObjectMapper(), (key, limit, window) -> true);
         when(claude.isEnabled()).thenReturn(true);
         when(claude.generateJson(anyString(), anyString()))
                 .thenThrow(new IllegalStateException("Claude declined the request"))

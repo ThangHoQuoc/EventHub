@@ -21,6 +21,14 @@ import java.util.List;
 @Table(name = "events")
 public class Event extends BaseEntity {
 
+    /**
+     * Khóa lạc quan: lưu một bản đã cũ thì báo lỗi thay vì ghi đè. Không có nó, một lượt sửa đang dở có thể
+     * đưa sự kiện vừa hủy trở lại PUBLISHED, vì Hibernate ghi lại mọi cột kể cả status.
+     */
+    @Version
+    @Column(nullable = false)
+    Long version;
+
     @Column(nullable = false)
     String title;
 

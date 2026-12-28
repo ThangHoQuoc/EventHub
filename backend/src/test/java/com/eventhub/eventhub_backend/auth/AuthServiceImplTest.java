@@ -37,7 +37,8 @@ class AuthServiceImplTest {
             userRepository,
             userMapper,
             passwordEncoder,
-            jwtService
+            jwtService,
+            (key, limit, window) -> true
     );
 
     @Test
@@ -50,7 +51,7 @@ class AuthServiceImplTest {
         when(jwtService.generateToken(user)).thenReturn("access-token");
         when(jwtService.getExpiration()).thenReturn(3600000L);
 
-        LoginResponse response = authService.login(request);
+        LoginResponse response = authService.login(request, "203.0.113.1");
 
         assertThat(response.getAccessToken()).isEqualTo("access-token");
         assertThat(response.getTokenType()).isEqualTo("Bearer");
@@ -65,7 +66,7 @@ class AuthServiceImplTest {
         when(userRepository.findByEmail("customer@eventhub.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password123", "hashed-password")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.login(request))
+        assertThatThrownBy(() -> authService.login(request, "203.0.113.1"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.UNAUTHORIZED);
@@ -81,7 +82,7 @@ class AuthServiceImplTest {
         when(userRepository.findByEmail("customer@eventhub.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password123", "hashed-password")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.login(request))
+        assertThatThrownBy(() -> authService.login(request, "203.0.113.1"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.UNAUTHORIZED);

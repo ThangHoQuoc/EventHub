@@ -33,6 +33,8 @@ CUSTOMERS=1000 STOCK=100 BACKEND_PROFILE=prod NOTES="mô tả máy" \
   ./load-test/run-load-test.sh
 ```
 
+Chạy backend với `EVENTHUB_LOGIN_MAX_PER_IP=100000`: script đăng nhập mọi khách từ cùng một IP, vượt hạn mức mặc định (100 lần mỗi 15 phút).
+
 Kết quả đã đo và cách đọc: [results/README.md](results/README.md). Các con số 320+ RPS và p95 128 ms từng ghi trước đây chưa từng có artifact đo, nên **không** dùng.
 
 ## Kiểm thử đồng thời PostgreSQL

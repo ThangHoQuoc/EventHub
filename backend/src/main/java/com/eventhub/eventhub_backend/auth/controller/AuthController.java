@@ -8,6 +8,7 @@ import com.eventhub.eventhub_backend.auth.dto.response.RegisterResponse;
 import com.eventhub.eventhub_backend.auth.service.AuthService;
 import com.eventhub.eventhub_backend.common.exception.ErrorCode;
 import com.eventhub.eventhub_backend.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -27,9 +28,9 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
 
-        return ApiResponse.<LoginResponse>builder().code(ErrorCode.SUCCESS.getCode()).message("Login successful").result(authService.login(request)).build();
+        return ApiResponse.<LoginResponse>builder().code(ErrorCode.SUCCESS.getCode()).message("Login successful").result(authService.login(request, servletRequest.getRemoteAddr())).build();
     }
 
     @GetMapping("/test")

@@ -1,5 +1,8 @@
 server:
   port: ${PORT:8080}
+  # Lấy IP khách từ X-Forwarded-For do proxy (Render, nginx) gửi, cho giới hạn tần suất theo IP.
+  # "native" (Tomcat) chỉ tin proxy ở dải IP nội bộ và đọc từ phải sang, nên phần client tự thêm bên trái bị bỏ qua.
+  forward-headers-strategy: native
 
 spring:
   application:
@@ -95,7 +98,19 @@ eventhub:
     enabled: ${EVENTHUB_REDIS_ENABLED:false}
   cache:
     public-event-ttl: ${EVENTHUB_CACHE_PUBLIC_EVENT_TTL:PT10M}
+  auth:
+    login:
+      # Hạn mức số lần thử đăng nhập trong một cửa sổ thời gian (đếm cả lần đúng).
+      window: ${EVENTHUB_LOGIN_WINDOW:PT15M}
+      max-per-account-and-ip: ${EVENTHUB_LOGIN_MAX_PER_ACCOUNT_AND_IP:10}
+      max-per-account: ${EVENTHUB_LOGIN_MAX_PER_ACCOUNT:50}
+      # Tăng khi chạy load test: mọi khách thử đăng nhập từ cùng một IP.
+      max-per-ip: ${EVENTHUB_LOGIN_MAX_PER_IP:100}
   ai:
+    match:
+      max-per-ip-per-minute: ${EVENTHUB_MATCH_MAX_PER_IP_PER_MINUTE:10}
+      # Hết hạn mức thì EventMatch dùng bộ phân tích theo luật, không gọi AI trả phí.
+      max-model-calls-per-day: ${EVENTHUB_MATCH_MAX_MODEL_CALLS_PER_DAY:200}
     # EventMatch thử lần lượt: Claude (nếu có ANTHROPIC_API_KEY) -> Gemini (nếu có GEMINI_API_KEY) -> bộ phân tích theo luật.
     claude:
       api-key: ${ANTHROPIC_API_KEY:}

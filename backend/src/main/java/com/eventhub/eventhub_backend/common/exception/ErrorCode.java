@@ -85,6 +85,10 @@ public enum ErrorCode {
 
     TICKET_TYPE_IN_USE(1038, "Ticket type already has bookings; hide it or pause sales instead", HttpStatus.CONFLICT),
 
+    CONCURRENT_UPDATE(1039, "This item was changed by someone else; reload and try again", HttpStatus.CONFLICT),
+
+    INVALID_CREDENTIALS(1040, "Invalid email or password", HttpStatus.UNAUTHORIZED),
+
     INTERNAL_SERVER_ERROR(9999, "Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
 

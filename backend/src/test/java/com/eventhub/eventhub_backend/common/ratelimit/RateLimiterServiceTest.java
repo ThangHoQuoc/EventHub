@@ -39,6 +39,24 @@ class RateLimiterServiceTest {
         assertThat(limiter.tryAcquire("customer-a", 3, Duration.ofMinutes(1))).isTrue();
     }
 
+    @Test
+    void cleanupTriggeredByShortWindowKeepsLongWindowCounts() {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-01T10:00:00Z"));
+        Clock clock = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+        InMemoryRateLimiterService limiter = new InMemoryRateLimiterService(clock);
+        assertThat(limiter.tryAcquire("daily", 1, Duration.ofDays(1))).isTrue();
+
+        now.set(now.get().plusSeconds(120));
+        for (int i = 0; i <= 10_000; i++) {
+            limiter.tryAcquire("short-" + i, 1, Duration.ofMinutes(1));
+        }
+        assertThat(limiter.tryAcquire("daily", 1, Duration.ofDays(1))).isFalse();
+    }
+
     /** Hai RedissonClient = hai instance backend: phải dùng chung một hạn mức. */
     @Nested
     @ExtendWith(RedisTestServer.Condition.class)

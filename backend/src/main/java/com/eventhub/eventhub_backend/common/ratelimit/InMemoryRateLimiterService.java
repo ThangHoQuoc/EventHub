@@ -16,7 +16,11 @@ public class InMemoryRateLimiterService implements RateLimiterService {
 
     private static final int CLEANUP_THRESHOLD = 10_000;
 
-    private final ConcurrentHashMap<String, Deque<Long>> hits = new ConcurrentHashMap<>();
+    /** Mỗi khóa giữ cửa sổ của riêng nó, để lượt dọn do khóa có cửa sổ ngắn không xóa nhầm khóa có cửa sổ dài. */
+    private record Bucket(Deque<Long> times, long windowMillis) {
+    }
+
+    private final ConcurrentHashMap<String, Bucket> hits = new ConcurrentHashMap<>();
     private final Clock clock;
 
     public InMemoryRateLimiterService() {
@@ -32,8 +36,8 @@ public class InMemoryRateLimiterService implements RateLimiterService {
         long now = clock.millis();
         long from = now - window.toMillis();
         boolean[] allowed = {false};
-        hits.compute(key, (k, deque) -> {
-            Deque<Long> d = deque == null ? new ArrayDeque<>() : deque;
+        hits.compute(key, (k, bucket) -> {
+            Deque<Long> d = bucket == null ? new ArrayDeque<>() : bucket.times();
             while (!d.isEmpty() && d.peekFirst() <= from) {
                 d.pollFirst();
             }
@@ -41,14 +45,14 @@ public class InMemoryRateLimiterService implements RateLimiterService {
                 d.addLast(now);
                 allowed[0] = true;
             }
-            return d;
+            return new Bucket(d, window.toMillis());
         });
         if (hits.size() > CLEANUP_THRESHOLD) {
             // Dọn từng khóa qua computeIfPresent để không đọc deque trong lúc luồng khác đang sửa nó.
             for (String k : hits.keySet()) {
-                hits.computeIfPresent(k, (ignored, d) -> {
-                    Long last = d.peekLast();
-                    return last == null || last <= from ? null : d;
+                hits.computeIfPresent(k, (ignored, b) -> {
+                    Long last = b.times().peekLast();
+                    return last == null || last <= now - b.windowMillis() ? null : b;
                 });
             }
         }

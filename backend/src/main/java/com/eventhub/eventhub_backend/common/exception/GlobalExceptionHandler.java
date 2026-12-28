@@ -1,7 +1,14 @@
 package com.eventhub.eventhub_backend.common.exception;
 
 import com.eventhub.eventhub_backend.common.response.ApiResponse;
+import org.hibernate.query.sqm.PathElementException;
+import org.hibernate.query.sqm.UnknownPathException;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -55,6 +62,31 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
                 .body(response);
+    }
+
+    /** Body không đọc được (JSON hỏng, sai kiểu) hoặc sort theo thuộc tính không tồn tại: lỗi của request, không phải lỗi đăng nhập. */
+    @ExceptionHandler({HttpMessageNotReadableException.class, PropertyReferenceException.class})
+    public ResponseEntity<ApiResponse<Void>> handleInvalidInput(Exception exception) {
+        return handleAppException(new AppException(ErrorCode.INVALID_REQUEST));
+    }
+
+    /**
+     * Sort sai trên truy vấn JPQL/Criteria được Spring bọc trong InvalidDataAccessApiUsageException.
+     * Chỉ đổi thành 400 khi nguyên nhân là thuộc tính không tồn tại; các trường hợp khác là lỗi của server.
+     */
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidDataAccess(InvalidDataAccessApiUsageException exception) {
+        Throwable root = NestedExceptionUtils.getMostSpecificCause(exception);
+        if (root instanceof UnknownPathException || root instanceof PathElementException) {
+            return handleAppException(new AppException(ErrorCode.INVALID_REQUEST));
+        }
+        throw exception;
+    }
+
+    /** Hai người cùng sửa một bản ghi có @Version: người lưu sau phải tải lại. */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConcurrentUpdate(OptimisticLockingFailureException exception) {
+        return handleAppException(new AppException(ErrorCode.CONCURRENT_UPDATE));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

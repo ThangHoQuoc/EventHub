@@ -11,7 +11,7 @@ Nguồn: [AuthController](../../backend/src/main/java/com/eventhub/eventhub_back
 | HTTP/path | Chức năng, quyền | Đầu vào | Kết quả T | Service/method; lỗi |
 |---|---|---|---|---|
 | POST /auth/register | Đăng ký, public; role luôn CUSTOMER | RegisterRequest | RegisterResponse | AuthService.register; 409 USER_EXISTED |
-| POST /auth/login | Đăng nhập, public; chỉ ACTIVE | LoginRequest | LoginResponse | AuthService.login; 404 USER_NOT_FOUND, 401 INVALID_PASSWORD, 403 UNAUTHORIZED |
+| POST /auth/login | Đăng nhập, public; chỉ ACTIVE | LoginRequest | LoginResponse | AuthService.login; 401 INVALID_CREDENTIALS (sai email hoặc mật khẩu), 403 UNAUTHORIZED, 429 TOO_MANY_REQUESTS |
 | GET /auth/test | Thử xác thực, authenticated | Không | String thuần | Controller.test; không có service |
 | GET /users/me | Xem tài khoản hiện tại, authenticated | Không | UserResponse | CurrentUserService.getCurrentUser; 404 USER_NOT_FOUND |
 | GET /admin/test | Thử ADMIN | Không | String trong wrapper | AdminTestController.test; không có service |

@@ -5,6 +5,7 @@ import com.eventhub.eventhub_backend.auth.security.JwtService;
 import com.eventhub.eventhub_backend.common.exception.JwtAccessDeniedHandler;
 import com.eventhub.eventhub_backend.common.exception.JwtAuthenticationEntryPoint;
 import com.eventhub.eventhub_backend.user.repository.UserRepository;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -34,6 +35,9 @@ public class SecurityConfig {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        // Lỗi được chuyển nội bộ sang /error; nếu chặn ở đây thì mọi lỗi 400/500 đều biến thành 401.
+                        // Client gọi thẳng /error (dispatch REQUEST) vẫn phải đăng nhập.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // Cho phép toàn bộ các preflight OPTIONS request
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(

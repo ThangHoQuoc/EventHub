@@ -41,7 +41,7 @@ class EventMatchingServiceTest {
 
     @BeforeEach
     void setUp() {
-        eventMatchAiService = new EventMatchAiServiceImpl(java.util.List.of(geminiClient), new ObjectMapper());
+        eventMatchAiService = new EventMatchAiServiceImpl(java.util.List.of(geminiClient), new ObjectMapper(), (key, limit, window) -> true);
         eventMatchingService = new EventMatchingServiceImpl(eventRepository, eventMatchAiService);
     }
 
